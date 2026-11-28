@@ -227,7 +227,11 @@ users …`, `print courses … show all countsonly`) have never run live either:
 without a word, were read from GAM's source at the pinned tag. The
 Builder's automatic reads aren't in the pass: since #132 (2026-11-17), 32 of them build a fuller command from GAM's
 grammar, and none of those 32 has run on a real domain yet. The header's domain menu (2026-11-21) runs setup's
-check above and adds no GAM command, but it hasn't switched between two real domains yet.
+check above and adds no GAM command, but it hasn't switched between two real domains yet. Reports' mail review, read in
+parallel (`config num_threads 10 redirect csv - multiprocess csv - showcmds true gam user ~primaryEmail print forward
+enabledonly`, and `print delegates shownames`), is **confirmed** (2026-11-28, GAM 7.52.05): on a real domain every active
+account was read in both, none skipped or unread, so GAM's per-person End lines, each worker's "Getting" line and the
+merged CSV are as the code reads them.
 
 **Tried something on a real domain?** Tell us with the two-minute
 [I tried it form](https://github.com/goetchstone/gamgui/issues/new?template=live_verification.yml): what you tried,

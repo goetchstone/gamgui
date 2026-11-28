@@ -154,7 +154,7 @@ the old form) took ~5 hours for both at 20,000 people and was cut off at its hou
 line and an End code of 0 is read; a Gmail-off warning or another code is unread; no End line, or an End with no word,
 is skipped. A parent exit other than 0 is the parent's own failure (a usage error, its sign-in) and raises. The output
 forms are read from GAM 7.52.05's source (MultiprocessGAMCommands, poolCallback, CSVFileQueueHandler) and modelled by
-`tests/fixtures/mock_gam_loops.py`; not yet seen live. One Gmail call per account each, so like connected apps it reads only when asked, as a
+`tests/fixtures/mock_gam_loops.py`; confirmed live 2026-11-28 (every active account read in both, none skipped). One Gmail call per account each, so like connected apps it reads only when asked, as a
 background job (`mail_review`, unstoppable: one read, no "between targets"), kept per connector (`AppState.mail_review`,
 dropped on a switch, and not kept when the connection changed mid-read). Each row opens the person.
 - **Every person the read was given is accounted for** (`mail_review.account_for_parallel`). The panel says "read X of N",
@@ -168,7 +168,7 @@ dropped on a switch, and not kept when the connection changed mid-read). Each ro
   strict one-person handler (`user <u> print forward enabledonly` / `print delegates shownames`) a row at a time with GAM's
   Start and End lines, and merges the rows into one CSV. Each one-person handler gives "Getting" on stderr, Gmail off by name
   (`GAM_MOCK_STATE/nogmail/<u>`, exit 73), the silent skip (`quiet/<u>`, titles alone, exit 0).
-- **Not run on a real domain yet.** Read only; check the counts against the Admin console on its first run.
+- **Confirmed live** (2026-11-28, GAM 7.52.05, the parallel form): every active account read in both reads.
 
 ## Audit runs (plan F3)
 `/reports/runs` (linked from Reports): ready-made lists of reads, run when the operator asks: inactive users, shared drive
