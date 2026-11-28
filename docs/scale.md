@@ -67,23 +67,23 @@ Measured 2026-11-28 on an Apple-silicon Mac with `scripts/scale_bench.py --sizes
 | People | Domain-wide read or run | Projected on a real domain |
 |---:|---|---:|
 | 1,000 | Directory read (cached 5 min) | 2 s |
-| 1,000 | Mail review: forwarding, then delegates | 15 min |
-| 1,000 | Connected apps (tokens: GAM visits every active person) | 8 min |
-| 1,000 | Calendar index | 8 min |
+| 1,000 | Mail review: forwarding, then delegates (10 at once; was 15 min one at a time) | 3 min |
+| 1,000 | Connected apps (10 at once; was 8 min one at a time) | 2 min |
+| 1,000 | Calendar index (10 at once; was 8 min) | 2 min |
 | 1,000 | Signatures, one at a time (backup read + write each) | 31 min |
 | 1,000 | Signatures, one GAM call (5.4): backup read | 8 min |
 | 1,000 | Suspend everyone inactive (cut-off read + write each) | 6 min |
 | 5,000 | Directory read (cached 5 min) | 8 s |
-| 5,000 | Mail review: forwarding, then delegates | 77 min |
-| 5,000 | Connected apps (tokens: GAM visits every active person) | 38 min |
-| 5,000 | Calendar index | 38 min |
+| 5,000 | Mail review: forwarding, then delegates (10 at once; was 77 min) | 15 min |
+| 5,000 | Connected apps (10 at once; was 38 min) | 8 min |
+| 5,000 | Calendar index (10 at once; was 38 min) | 8 min |
 | 5,000 | Signatures, one at a time (backup read + write each) | 2.5 h |
 | 5,000 | Signatures, one GAM call (5.4): backup read | 38 min |
 | 5,000 | Suspend everyone inactive (cut-off read + write each) | 31 min |
 | 20,000 | Directory read (cached 5 min) | 32 s |
-| 20,000 | Mail review: forwarding, then delegates | 5.1 h |
-| 20,000 | Connected apps (tokens: GAM visits every active person) | 2.6 h |
-| 20,000 | Calendar index | 2.6 h |
+| 20,000 | Mail review: forwarding, then delegates (10 at once; was 5.1 h) | 62 min |
+| 20,000 | Connected apps (10 at once; was 2.6 h) | 31 min |
+| 20,000 | Calendar index (10 at once; was 2.6 h) | 31 min |
 | 20,000 | Signatures, one at a time (backup read + write each) | 10.3 h |
 | 20,000 | Signatures, one GAM call (5.4): backup read | 2.6 h |
 | 20,000 | Suspend everyone inactive (cut-off read + write each) | 2.1 h |
@@ -98,7 +98,10 @@ The single-person screens are flat: a few GAM calls whatever the size. The cost 
 1. **Domain-wide reads that visit each person in turn inside one GAM process:** the mail review, connected apps, the
    calendar index and Phishing's search. Each grows by about half a second a person, and each has a one-hour limit, after
    which nothing it read is kept. That limit is reached at roughly 5,000–7,000 people. The fix is GAM's own parallel loop
-   (`csv … multiprocess`, several workers), with each person's result accounted for separately.
+   (`csv … multiprocess`, 10 workers), with each person's result accounted for separately. **The mail review is done**
+   (#198, confirmed on a real domain 2026-11-28: every active account read): about 3 minutes at 1,000 people and an hour
+   at 20,000, where it was 5 hours and cut off at its limit. Connected apps and the calendar index followed (#200): about 31 minutes each at 20,000 people, where each was 2.6 hours and cut off. Phishing's search is the one domain-wide read still one at a time. A cut-off now
+   stops every worker GAM started (#197), where it once left them running with the credentials loaded.
 2. **Per-person loops:** a signature run reads and writes each person, and a bulk suspend reads each account before writing
    it (the check that the app never cuts off its own admin). The opt-in signature fast path (roadmap 5.4) already makes
    the write a single GAM call. The read before each suspend can come from the cached directory instead.
