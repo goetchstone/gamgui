@@ -3587,10 +3587,10 @@ fi
 #   user <u> move drivefile id:<folder> teamdriveparentid <drive> retainsourcefolders duplicatefolders merge duplicatefiles skip
 #   user <u> copy drivefile id:<folder> teamdriveparentid <drive> recursive copysubfilesownedby others duplicatefolders merge
 #        duplicatefiles skip excludetrashed suppressnotselectedmessages
-# A folder the person doesn't own (drive_folders.tsv) is fileNotFound: entityActionFailedWarning, exit 50. A drive Google
-# doesn't know is the same. verifyorganizer (on by default) asks Drive for the person's own permission on the drive: anything
-# but organizer is entityActionNotPerformedWarning "Role must be organizer", exit 51, and nothing moves. The move lists each
-# folder's children trashed or not: a trashed one into a shared drive is NOT_MOVABLE_IN_TRASH (not performed, 51). Each other
+# The target drive is read first, before any file: one Google doesn't know is entityActionNotPerformedWarning, exit 51.
+# verifyorganizer (on by default) then asks Drive for the person's own permission on the drive: anything but organizer is
+# entityActionNotPerformedWarning "Role must be organizer", exit 51, and nothing moves. A folder the person doesn't own
+# (drive_folders.tsv) is fileNotFound: entityActionFailedWarning, exit 50. The move lists each folder's children trashed or not: a trashed one into a shared drive is NOT_MOVABLE_IN_TRASH (not performed, 51). Each other
 # file is one Drive update: the person's own moves; another's in the domain moves only when its owner is a member of the
 # drive (else fileOwnerNotMemberOfTeamDrive); one owned outside the domain (example.com here) Drive refuses
 # (crossDomainMoveRestriction). A refusal is entityActionFailedWarning, 50, and the rest still move. The copy skips the trash
@@ -3617,17 +3617,18 @@ if [ "${1:-}" = "user" ] && { [ "${3:-}" = "move" ] || [ "${3:-}" = "copy" ]; } 
     printf 'User: %s, Drive File/Folder ID: %s, %s Failed: invalid_grant: Invalid email or User ID\n' "$user" "$folder" "$Verb" 1>&2
     exit 50
   fi
-  if [ "$(folder_owner "$folder")" != "$user" ]; then
-    printf 'User: %s, Drive File/Folder ID: %s, %s Failed: File not found: %s.\n' "$user" "$folder" "$Verb" "$folder" 1>&2
-    exit 50
-  fi
-  drive_known "$sd_id" || { printf 'User: %s, Drive File/Folder ID: %s, %s Failed: File not found: %s.\n' \
-    "$user" "$sd_id" "$Verb" "$sd_id" 1>&2; exit 50; }
+  # The target first (_getDriveFileParentInfo), before any file: a drive the person can't see is not performed, 51.
+  drive_known "$sd_id" || { printf 'User: %s, Drive File: , Not Performed: shareddriveparentid: %s, File not found: %s.\n' \
+    "$user" "$sd_id" "$sd_id" 1>&2; exit 51; }
   role=$(grep "^$sd_id$TAB" "$(drive_acls_file)" | cut -f 2 | grep "\"emailAddress\": \"$user\"" \
     | sed -n 's/.*"role": "\([a-zA-Z]*\)", "type".*/\1/p' | head -n 1)
   if [ "$role" != organizer ]; then
     printf 'User: %s, Shared Drive ID: %s, Role: %s, Not Performed: Role must be organizer\n' "$user" "$sd_id" "${role:-Unknown}" 1>&2
     exit 51
+  fi
+  if [ "$(folder_owner "$folder")" != "$user" ]; then
+    printf 'User: %s, Drive File/Folder ID: %s, %s Failed: File not found: %s.\n' "$user" "$folder" "$Verb" "$folder" 1>&2
+    exit 50
   fi
   rc=0
   printf 'User: %s, %s 1 Drive File/Folder\n' "$user" "$Verb"

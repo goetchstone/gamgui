@@ -149,6 +149,20 @@ async def _folder_moves(st, previews) -> tuple:
     domains = await st.tenant_domains()
     notes, refusals = [], []
     for email, folder, drive in found:
+        # Google names drive members and file owners by the primary address: an alias would read as "not a Manager" and the
+        # person's own files as someone else's. The preview holds the argv that runs, so it asks for the primary instead.
+        primary, primary_why = await _answer(conn.primary_address(email))
+        if primary_why:
+            refusals.append(f"Couldn't read {email}'s account, so whether it's their primary address can't be told: "
+                            f"{primary_why}")
+            continue
+        if primary is None:
+            refusals.append(f"No user has {email}: type the person's primary address.")
+            continue
+        if primary.strip().lower() != email.strip().lower():
+            refusals.append(f"{email} is an alias of {primary}: type {primary}, the address Google lists the drive's "
+                            "members and the files' owners by.")
+            continue
         (count, count_why), (members, manager_why) = await asyncio.gather(
             _answer(conn.folder_count(email, folder, domains)), _answer(conn.drive_members(drive)))
         manager = None if members is None else manages_directly(email, members)
