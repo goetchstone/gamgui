@@ -12,6 +12,7 @@ import pytest
 
 from gamgui.core import shared_drives as sd
 from gamgui.core.gam.commands import DRIVE_ROLES, GAMCommands
+from gamgui.core.gam.errors import GAMError
 
 from .helpers import gam_writes
 from .test_users_web import client  # noqa: F401  (the fixture)
@@ -563,3 +564,45 @@ def test_the_two_steps_in_a_sequence_move_what_google_allows_then_copy_the_rest(
     assert sorted((gam_state / "folder_copied.tsv").read_text().split()) == ["1MIXnotes", "1MIXquote"]
     text = _text(client.post("/builder/preview", data={"cid": COPY, **slots}).text)
     assert f"Folder {MIXED} holds 2 files in 1 folder below it" in text and "(Quote.pdf)" in text
+
+
+# --- from SwiftGamGui 4.8's review (2026-11-28) ------------------------------------------------------------------------
+
+def test_an_alias_typed_for_the_person_is_refused_and_names_their_primary(client):  # noqa: F811
+    # Google lists drive members and file owners by the primary: an alias once read as "not a Manager", and the person's own
+    # files as someone else's. The preview holds the argv that runs, so it asks for the primary rather than rewriting it.
+    page = client.post("/builder/preview", data={"cid": MOVE, "email": "a.anders@example.com", "folder_id": MIXED,
+                                                 "drive_id": FINANCE}).text
+    text = _text(page)
+    assert "a.anders@example.com is an alias of alice@example.com" in text and '"preview": "' not in page
+    assert "isn't a Manager" not in text and "Confirm &amp; run" not in page
+
+
+def test_a_person_no_one_has_or_whose_account_cant_be_read_is_refused(client, monkeypatch):  # noqa: F811
+    page = client.post("/builder/preview", data={"cid": MOVE, "email": "nobody@example.com", "folder_id": MIXED,
+                                                 "drive_id": FINANCE}).text
+    assert "No user has nobody@example.com" in _text(page) and '"preview": "' not in page
+
+    async def unreadable(email):
+        raise GAMError.from_run(1, "ERROR: backendError\n", ["info", "user", email])
+    monkeypatch.setattr(client.app.state.gamgui.connector, "primary_address", unreadable)
+    page = client.post("/builder/preview", data={"cid": MOVE, "email": "alice@example.com", "folder_id": MIXED,
+                                                 "drive_id": FINANCE}).text
+    assert "Couldn't read alice@example.com's account" in _text(page) and '"preview": "' not in page
+
+
+@pytest.mark.parametrize("build", [GAMCommands.move_folder_to_shared_drive, GAMCommands.copy_rest_of_folder_to_shared_drive])
+async def test_an_unknown_drive_is_gam_s_not_performed_before_any_file(runner, domain, build):
+    # moveDriveFile and copyDriveFile resolve the target (_getDriveFileParentInfo) before fetching any file, and a drive the
+    # person can't see is entityActionNotPerformedWarning, exit 51: whoever owns the folder, nothing is read.
+    with pytest.raises(GAMError) as err:
+        await runner.run_authenticated(domain, build("bob@example.com", MIXED, "0ANOSUCHDRIVEuk9PVA"), serialize=True)
+    assert err.value.exit_code == 51 and "shareddriveparentid: 0ANOSUCHDRIVEuk9PVA" in err.value.stderr
+
+
+def test_a_file_name_s_control_and_bidi_characters_are_dropped():
+    out = sd.count_folder([
+        {"id": MIXED, "mimeType": "application/vnd.google-apps.folder", "owners": [{"emailAddress": "alice@example.com"}]},
+        {"id": "f1", "name": "Quo\u202ete\x00\n.pdf", "mimeType": "application/pdf", "owners": [{"emailAddress": "pat@partner.org"}]},
+    ], "alice@example.com", ("example.com",), MIXED)
+    assert out.outside_names == ("Quote.pdf",)

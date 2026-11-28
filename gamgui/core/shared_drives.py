@@ -15,6 +15,7 @@ members" (invariant 10).
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -316,8 +317,14 @@ def count_folder(records: Sequence[Dict[str, Any]], email: str, domains: Sequenc
         else:
             outside += 1
             if len(names) < NAMES_SHOWN:
-                names.append(str(r.get("name") or r["id"]))
+                names.append(_shown(str(r.get("name") or r["id"])))
     return FolderCount(mine, domain, outside, folders, tuple(names))
+
+
+def _shown(name: str) -> str:
+    """A name from someone outside, without control or format characters (a bidi override, a newline) that could make the
+    preview's list read as something else."""
+    return "".join(c for c in name if unicodedata.category(c) not in ("Cc", "Cf"))
 
 
 def folder_move_of(argv: Sequence[str]) -> Optional[Tuple[str, str, str]]:
