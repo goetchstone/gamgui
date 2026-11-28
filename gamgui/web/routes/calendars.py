@@ -253,12 +253,13 @@ async def search(request: Request, q: str = "") -> HTMLResponse:
     return TEMPLATES.TemplateResponse(request, _CALENDAR_LIST_TEMPLATE, {"items": items, "notes": []})
 
 
-async def _build_index(job, conn, idx, domain: str) -> None:
+async def _build_index(job, st, conn, idx, domain: str) -> None:
     """Background: scan the whole domain once and atomically replace the index."""
     try:
-        job.current = "Scanning every user's calendars…"
+        job.current = "Reading the directory, then every active user's calendars…"
+        people = [u.primary_email for u in await st.users(force=True) if not u.suspended]   # the list the scan is given
         unread: list = []
-        cals = await conn.scan_all_calendars(unread)
+        cals = await conn.scan_all_calendars(people, unread)
         await asyncio.to_thread(idx.replace_all, domain, cals, "rooms" in unread)
         job.applied = len(cals)
         job.log.append(f"Indexed {len(cals)} calendars.")
@@ -283,7 +284,7 @@ async def index_rebuild(request: Request) -> HTMLResponse:
         return TEMPLATES.TemplateResponse(request, _CALENDAR_INDEX_JOB_TEMPLATE, {"job": existing})
     job = start_job(st.jobs, 0, kind="index", title="Calendar index rebuild")
     st.cal_index_job_id = job.id
-    job.task = asyncio.create_task(_build_index(job, st.connector, st.calendar_index, st.audit_domain))
+    job.task = asyncio.create_task(_build_index(job, st, st.connector, st.calendar_index, st.audit_domain))
     return TEMPLATES.TemplateResponse(request, _CALENDAR_INDEX_JOB_TEMPLATE, {"job": job})
 
 

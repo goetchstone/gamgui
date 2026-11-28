@@ -167,8 +167,9 @@ async def connected_apps(request: Request, job: str = "") -> HTMLResponse:
 async def _read_connected_apps(job, st, conn) -> None:
     """Background: read every account's apps, kept only while ``conn`` is still the connected tenant's."""
     try:
-        job.current = "Reading every account's apps…"
-        read = await conn.connected_apps()
+        job.current = "Reading the directory, then every active account's apps…"
+        people = [u.primary_email for u in await st.users(force=True) if not u.suspended]   # the list the read is given
+        read = await conn.connected_apps(people)
         if st.connector is conn:
             st.connected_apps = (read, clock.now())
             job.applied = read.app_count

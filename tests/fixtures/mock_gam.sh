@@ -1838,6 +1838,9 @@ if [ "${1:-}" = "user" ] && [ "${3:-}" = "print" ] && [ "${4:-}" = "calendars" ]
     done
     exit 0
   fi
+  # The same silent skip as above, for the plain list the calendar index reads (validateCalendar → handleOAuthTokenError,
+  # softErrors): no "Getting" line, the titles alone, exit 0. The index tells it apart by the missing primary row.
+  if [ -n "${GAM_MOCK_STATE:-}" ] && [ -e "$GAM_MOCK_STATE/quiet/$(lower "$user")" ]; then echo "primaryEmail,calendarId,JSON"; exit 0; fi
   echo "primaryEmail,calendarId,JSON"
   if [ "$user" = "alice@example.com" ]; then
     while IFS= read -r record || [ -n "$record" ]; do
@@ -1847,6 +1850,15 @@ if [ "${1:-}" = "user" ] && [ "${3:-}" = "print" ] && [ "${4:-}" = "calendars" ]
   else
     gam_row "$user" "$user" "{\"accessRole\": \"owner\", \"id\": \"$user\", \"primary\": true, \"summary\": \"$user\"}"
   fi
+  # The same person's rows from the domain-wide fixture (what `all users print calendars` answers), past the ones above:
+  # the calendar index reads each person this way since it went parallel (docs/scale.md), so one tenant answers both.
+  tail -n +2 "$GAM_MOCK_FIXTURES/all_calendars.csv" | while IFS= read -r line; do
+    [ "${line%%,*}" = "$(lower "$user")" ] || continue
+    rest=${line#*,}; cid=${rest%%,*}
+    [ "$cid" = "$(lower "$user")" ] && continue                                         # the primary, written above
+    [ "$user" = "alice@example.com" ] && grep -qF "\"id\": \"$cid\"" "$GAM_MOCK_FIXTURES/user_calendars.json" && continue
+    printf '%s\n' "$line"
+  done
   exit 0
 fi
 
@@ -3165,18 +3177,25 @@ fi
 if [ "${1:-}" = "user" ] && [ "${3:-}" = "print" ] && { [ "${4:-}" = "tokens" ] || [ "${4:-}" = "token" ]; }; then
   owner=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')
   [ $# -eq 4 ] || not_modelled "print tokens with $5"
+  # _printShowTokens at the 7.52.05 tag: the person is announced (printGettingEntityItemForWhom, 74648) before the API call,
+  # as `print tokens` does for every account (failure-log 2026-10-30). A refused admin token is ClientAPIAccessDeniedExit,
+  # API_ACCESS_DENIED_RC 12, before writeCSVfile: no titles. A person who doesn't exist is entityUnknownWarning, then the
+  # titles as usual and 56 (73 outside the domain).
+  printf 'Getting Access Tokens for %s\n' "$owner" 1>&2
   if [ -n "${GAM_MOCK_STATE:-}" ] && [ -e "$GAM_MOCK_STATE/denied/tokens" ]; then
     printf '\nERROR: Not Authorized to access this resource/api\n\nERROR: Reauthentication is needed, please run\n\ngam oauth create\n' 1>&2
     exit 12
   fi
-  head -n 1 "$GAM_MOCK_FIXTURES/tokens.csv"
+  if [ -n "${GAM_MOCK_STATE:-}" ] && [ -e "$GAM_MOCK_STATE/tokens_gone/$owner" ]; then   # deleted mid-read
+    printf 'User: %s, Does not exist\n' "$owner" 1>&2; head -n 1 "$GAM_MOCK_FIXTURES/tokens.csv"; exit 56
+  fi
   if ! in_directory "$owner"; then
     case "$owner" in
-      *@example.com) printf 'User: %s, Does not exist\n' "$owner" 1>&2; exit 56 ;;
-      *) printf 'User: %s, Service not applicable/Does not exist\n' "$owner" 1>&2; exit 73 ;;
+      *@example.com) printf 'User: %s, Does not exist\n' "$owner" 1>&2; head -n 1 "$GAM_MOCK_FIXTURES/tokens.csv"; exit 56 ;;
+      *) printf 'User: %s, Service not applicable/Does not exist\n' "$owner" 1>&2; head -n 1 "$GAM_MOCK_FIXTURES/tokens.csv"; exit 73 ;;
     esac
   fi
-  printf 'Getting Access Tokens for %s\n' "$owner" 1>&2
+  head -n 1 "$GAM_MOCK_FIXTURES/tokens.csv"
   tail -n +2 "$GAM_MOCK_FIXTURES/tokens.csv" | while IFS= read -r line; do
     if [ "${line%%,*}" = "$owner" ]; then printf '%s\n' "$line"; fi
   done

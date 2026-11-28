@@ -8,6 +8,9 @@ import asyncio
 from pathlib import Path
 
 import pytest
+
+from gamgui.core.gam.runner import RunResult
+from gamgui.core.phishing import Incomplete
 from fastapi.testclient import TestClient
 
 from gamgui.core import clock
@@ -37,6 +40,7 @@ from .helpers import OAUTH2_FAKE, TEST_HOSTS, wait_for_job
 
 FIXTURES = Path(__file__).parent / "fixtures"
 DOMAIN = "example.com"
+PEOPLE = ["alice@example.com", "carol@example.com"]   # the active people
 HEADER = "user,clientId,displayText,anonymous,nativeApp,userKey,scopes\n"
 SCOPE = "https://www.googleapis.com/auth/"
 ROW = "b@example.com,1-x,Zoom,False,False,2,openid\n"
@@ -48,7 +52,7 @@ def _apps(csv_text: str):
 
 def test_print_tokens_argv_is_swift_gamgui_s():
     # SwiftGamGui's GamCommands.printTokens() with no user. The grammar: `gam print tokens|token ...`.
-    assert GAMCommands.print_tokens() == ["print", "tokens"]
+    assert GAMCommands.parallel_print_tokens()[-4:] == ["user", "~primaryEmail", "print", "tokens"]
 
 
 def test_access_is_said_with_its_reach():
@@ -183,7 +187,7 @@ def _deny(gam_state: Path) -> None:
 
 def test_gam_s_progress_stays_out_of_the_read(state):
     # GAM's progress goes to stderr, so stdout stays CSV.
-    read = asyncio.run(state.connector.connected_apps())
+    read = asyncio.run(state.connector.connected_apps(PEOPLE))
     assert read.app_count == 5 and read.complete
 
 
@@ -191,7 +195,7 @@ def test_gam_s_progress_is_not_a_refusal_s_message(state, gam_state):
     # GAM says "Getting Access Tokens for …" for the account before it is refused (failure log 2026-10-30).
     _deny(gam_state)
     with pytest.raises(GAMError) as caught:
-        asyncio.run(state.connector.connected_apps())
+        asyncio.run(state.connector.connected_apps(PEOPLE))
     assert "Getting" in caught.value.stderr
     assert "Getting" not in caught.value.message and "Not Authorized" in caught.value.stderr
 
@@ -216,26 +220,47 @@ def test_a_complete_read_does_not_warn(client, state):
     assert "GAM couldn’t read at least one account" not in _read(client, state)
 
 
-@pytest.mark.parametrize("exit_code,stdout", [(12, HEADER + ROW), (2, HEADER + ROW), (56, ""), (73, ""), (56, HEADER),
-                                               (73, HEADER), (56, "User: x, Does not exist\nmore\n"), (None, HEADER + ROW)])
-def test_only_a_one_account_warning_with_a_csv_keeps_the_read(state, monkeypatch, exit_code, stdout):
-    async def fails(*args, **kwargs):
-        raise GAMError.from_run(exit_code, "ERROR: it failed\n", ["print", "tokens"], stdout=stdout)
+def _ended(*people_rcs):
+    """GAM's showcmds End line for each (person, exit code), as a parallel read writes them on stderr."""
+    return "".join(f"2026-11-28T12:00:00-05:00,{i}/{len(people_rcs)},End,{rc},gam user {p} print tokens\n"
+                   for i, (p, rc) in enumerate(people_rcs, 1))
 
-    monkeypatch.setattr(state.runner, "run_authenticated", fails)
+
+@pytest.mark.parametrize("returncode", [2, 12, 1])
+def test_the_parent_s_own_failure_raises(state, monkeypatch, returncode):
+    async def fails(domain, argv, timeout=None, stdin=None):
+        return RunResult(stdout=HEADER + ROW, stderr="ERROR: it failed\n", returncode=returncode)
+
+    monkeypatch.setattr(state.runner, "run_any_exit", fails)
     with pytest.raises(GAMError):
-        asyncio.run(state.connector.connected_apps())
+        asyncio.run(state.connector.connected_apps(PEOPLE))
 
 
-def test_exit_73_is_a_one_account_warning_too(state, monkeypatch):
-    # entityUnknownWarning for an address outside the primary domain: SERVICE_NOT_APPLICABLE_RC.
-    async def fails(*args, **kwargs):
-        raise GAMError.from_run(73, "User: a@other.example, Service not applicable/Does not exist (1/2)\n", ["print", "tokens"],
-                                stdout=HEADER + ROW)
+def test_one_person_who_failed_keeps_the_others_and_says_incomplete(state, monkeypatch):
+    async def partial(domain, argv, timeout=None, stdin=None):
+        return RunResult(stdout=HEADER + ROW, stderr=_ended((PEOPLE[0], 56), (PEOPLE[1], 0)), returncode=0)
 
-    monkeypatch.setattr(state.runner, "run_authenticated", fails)
-    read = asyncio.run(state.connector.connected_apps())
+    monkeypatch.setattr(state.runner, "run_any_exit", partial)
+    read = asyncio.run(state.connector.connected_apps(PEOPLE))
     assert not read.complete and read.app_count == 1
+
+
+def test_someone_never_finished_is_incomplete_never_no_apps(state, monkeypatch):
+    async def cut(domain, argv, timeout=None, stdin=None):
+        return RunResult(stdout=HEADER, stderr=_ended((PEOPLE[0], 0)), returncode=0)   # PEOPLE[1] has no End line
+
+    monkeypatch.setattr(state.runner, "run_any_exit", cut)
+    read = asyncio.run(state.connector.connected_apps(PEOPLE))
+    assert not read.complete
+
+
+def test_people_read_but_no_table_is_incomplete(state, monkeypatch):
+    async def tableless(domain, argv, timeout=None, stdin=None):
+        return RunResult(stdout="", stderr=_ended((PEOPLE[0], 0), (PEOPLE[1], 0)), returncode=0)
+
+    monkeypatch.setattr(state.runner, "run_any_exit", tableless)
+    with pytest.raises(Incomplete):
+        asyncio.run(state.connector.connected_apps(PEOPLE))
 
 
 def test_a_non_gam_failure_says_one_thing_once(client, state):
@@ -299,7 +324,7 @@ def test_reports_never_reads_by_itself(client, gam_calls):
 
 def test_a_read_lists_every_account_but_the_suspended(client, state, gam_calls):
     panel = _read(client, state)
-    assert ["print", "tokens"] in gam_calls()
+    assert GAMCommands.parallel_print_tokens() in gam_calls()   # each active person, ten at once (docs/scale.md)
     assert "Only Bob Has This" not in panel and "bob@example.com" not in panel
     assert "ChatGPT" in panel and "Mail Sync Pro" in panel and "Zoom" in panel
     assert panel.index("ChatGPT") < panel.index("Mail Sync Pro") < panel.index("Zoom")
@@ -344,7 +369,7 @@ def test_a_refused_read_says_what_to_do_and_keeps_nothing(client, state, gam_sta
 def test_a_refused_read_is_gam_s_exit_12(state, gam_state):
     _deny(gam_state)
     with pytest.raises(GAMError) as caught:
-        asyncio.run(state.connector.connected_apps())
+        asyncio.run(state.connector.connected_apps(PEOPLE))
     assert caught.value.exit_code == 12 and caught.value.remediation
 
 
@@ -382,7 +407,7 @@ def test_a_read_that_ends_after_a_switch_is_not_kept(client, state, tmp_path):
     release = client.portal.call(asyncio.Event)
     other = GAMConnector(runner=state.runner, domain="other.example", audit=AuditLog(tmp_path / "other.jsonl"))
 
-    async def slow():
+    async def slow(people):
         await release.wait()
         return read_from([{"user": "a@example.com", "clientId": "1-x", "displayText": "Old Tenant App", "scopes": ""}])
 

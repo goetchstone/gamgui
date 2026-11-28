@@ -56,7 +56,8 @@ async def main() -> int:
         await check("chrome_profiles", conn.chrome_profiles(sample), lambda r: f"{len(r)} profiles")
         await check("mobile_devices", conn.mobile_devices(sample), lambda r: f"{len(r)} devices")
         await check("computers", conn.computers(sample), lambda r: f"{len(r)} computers")
-    await check("connected_apps", conn.connected_apps(), lambda r: f"{r.app_count} apps, complete={r.complete}")
+    active = [u.primary_email for u in users if not u.suspended]
+    await check("connected_apps", conn.connected_apps(active), lambda r: f"{r.app_count} apps, complete={r.complete}")
     await check("usage_report", conn.usage_report(USAGE_PARAMS), lambda r: f"{len(r['rows'])} rows ({r['date']})")
 
     print("\n" + ("All read-only acceptance checks passed." if ok else "Some checks FAILED — investigate before shipping."))

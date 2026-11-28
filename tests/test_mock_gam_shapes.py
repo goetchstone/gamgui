@@ -30,7 +30,6 @@ HEADERS = {
     "print_cros": "deviceId,JSON",
     "print_resources": "resourceId,resourceName,JSON",
     "print_user_calendars": "primaryEmail,calendarId,JSON",
-    "print_all_calendars": "primaryEmail,calendarId,JSON",
     "print_chrome_profiles": "name,profileId,JSON",
     "print_mobile_devices": "resourceId,JSON",
     "print_devices": "name,JSON",

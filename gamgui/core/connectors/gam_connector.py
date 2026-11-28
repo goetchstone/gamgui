@@ -115,10 +115,22 @@ SWEEP_TOLERATED = (GAMErrorKind.NOT_FOUND, GAMErrorKind.SERVICE_NOT_ENABLED, GAM
 
 
 # ENTITY_DOES_NOT_EXIST_RC and SERVICE_NOT_APPLICABLE_RC: entityUnknownWarning, a warning in a per-account loop.
-_ONE_ACCOUNT_WARNING_RCS = (56, 73)
 def people_csv(emails: Sequence[str]) -> str:
     """The stdin of a parallel read (commands._in_parallel): a `primaryEmail` column, one address a row."""
     return "primaryEmail\n" + "".join(f"{e.strip()}\n" for e in emails if e.strip())
+
+
+def parallel_ends(stderr: str) -> Dict[str, int]:
+    """Each person's worker's exit code in a parallel read, from GAM's showcmds End lines ("<ts>,<i>/<N>,End,<rc>,gam user
+    <u> …"). A person with no End line never finished."""
+    ends: Dict[str, int] = {}
+    for m in _PARALLEL_END.finditer(stderr or ""):
+        ends[m.group(2).lower()] = int(m.group(1))
+    return ends
+
+
+_PARALLEL_LINE = re.compile(r"^[^,]*,\d+/\d+,(?:Start|End),")   # GAM's showcmds framing, not what GAM said
+_PARALLEL_END = re.compile(r"^[^,\n]*,\d+/\d+,End,(-?\d+),gam user (\S+)(?:\s|$)", re.M)
 
 
 def parallel_timeout(people: int) -> float:
@@ -675,23 +687,34 @@ class GAMConnector(Connector):
     async def delete_device_user(self, email: str, name: str) -> ChangeResult:
         return _says_the_scope(await self._run_write("delete_device_user", email, GAMCommands.delete_device_user(name), RiskLevel.DESTRUCTIVE, verify=device_user_done(name)))
 
-    async def connected_apps(self) -> AppsRead:
-        """Every account's connected apps and AI agents, suspended accounts aside. One Directory API call per
-        account, so it runs only when the operator asks, as a background job. GAM warns about an account it can't
-        read (one deleted mid-run, say), carries on, writes its CSV and exits with that warning's code: every other
-        account is there, so the read is kept and marked incomplete. Worked out off the event loop: on a large
-        tenant this is hundreds of thousands of rows, and every page and poll waits on the loop."""
-        complete = True
-        try:
-            out = await self.runner.run_authenticated(self.domain, GAMCommands.print_tokens(),
-                                                      timeout=DOMAIN_WIDE_TIMEOUT)
-        except GAMError as exc:
-            rows = exc.stdout.strip().split("\n")
-            # No row at all isn't a list missing one account: "no apps" would be a false all-clear.
-            if exc.exit_code not in _ONE_ACCOUNT_WARNING_RCS or len(rows) < 2 or "clientId" not in rows[0]:
-                raise
-            out, complete = exc.stdout, False
-        return await asyncio.to_thread(lambda: read_from(parse_records(out), complete))
+    async def connected_apps(self, emails: Sequence[str]) -> AppsRead:
+        """Each of ``emails``' connected apps and AI agents (the active people, from a fresh directory read). One Directory
+        API call a person, GAM_PARALLEL at once (docs/scale.md): one process visiting each in turn took ~2.6 hours at
+        20,000 people and was cut off at its hour. A person whose worker didn't end cleanly (``parallel_ends``) makes the
+        read incomplete, kept and said so, never "no apps" for them; the parent's own failure raises. Worked out off the
+        event loop: on a large tenant this is hundreds of thousands of rows."""
+        out, complete = await self._parallel_read(GAMCommands.parallel_print_tokens(), emails, "apps")
+        return await asyncio.to_thread(lambda: read_from(parse_records(out) if out.strip() else [], complete))
+
+    async def _parallel_read(self, argv: List[str], emails: Sequence[str], what: str) -> Tuple[str, bool]:
+        """A parallel read's merged CSV, and whether every person's worker ended with 0. The parent exits 0 whatever its
+        workers did, so any other exit is its own failure and raises; people ended cleanly but no table (GAM writes the
+        merged titles once anyone ran) is Incomplete, never "none"."""
+        res = await self.runner.run_any_exit(self.domain, argv, timeout=parallel_timeout(len(emails)),
+                                             stdin=people_csv(emails))
+        if res.returncode != 0:
+            raise GAMError.from_run(res.returncode, res.stderr, argv, stdout=res.stdout)
+        ends = parallel_ends(res.stderr)
+        people = {e.strip().lower() for e in emails if e.strip()}
+        failed = sorted(rc for e, rc in ends.items() if e in people and rc != 0)
+        if people and not any(ends.get(e) == 0 for e in people) and failed:
+            # Nobody read and their workers failed (the admin's token refused, say): GAM's own failure, never an empty read.
+            said = "\n".join(ln for ln in res.stderr.splitlines() if not _PARALLEL_LINE.match(ln))
+            raise GAMError.from_run(max(set(failed), key=failed.count), said, argv, stdout=res.stdout)
+        complete = all(ends.get(e) == 0 for e in people)
+        if any(ends.get(e) == 0 for e in people) and not res.stdout.strip():
+            raise Incomplete(f"GAM read people's {what} but wrote no table, so it can't be told.")
+        return res.stdout, complete
 
     async def mail_review(self, emails: Sequence[str]) -> MailReview:
         """Reports' mail review (roadmap 3.2): the forwarding that is on, and every mail delegate, of each of ``emails`` (the
@@ -902,20 +925,27 @@ class GAMConnector(Connector):
         out = await self.runner.run_authenticated(self.domain, GAMCommands.print_user_calendars(email))
         return [UserCalendar.from_json(r) for r in parse_records(out)]
 
-    async def scan_all_calendars(self, unread: Optional[List[str]] = None) -> List[IndexedCalendar]:
+    async def scan_all_calendars(self, emails: Sequence[str], unread: Optional[List[str]] = None) -> List[IndexedCalendar]:
         """The full domain scan that backs the calendar index (slow; run in the background).
 
-        Walks every user's calendar list (one ``all users print calendars`` call) plus the room
+        Walks each of ``emails``' calendar lists (the active people, from a fresh directory read; one read a person,
+        GAM_PARALLEL at once, docs/scale.md: one process visiting each in turn took ~2.6 hours at 20,000) plus the room
         calendars, keeping only the discoverable shared calendars: **secondary** calendars
         (``…@group.calendar.google.com``) and **rooms**. For each secondary calendar it records the
         owner (the user whose row has accessRole=owner) and a subscriber count (how many users carry
         it). Each user's primary, holiday/system calendars are skipped — they aren't shared calendars
         you'd search for, and excluding them keeps the index small on large tenants.
         """
-        out = await self.runner.run_authenticated(self.domain, GAMCommands.print_all_calendars(),
-                                                  timeout=DOMAIN_WIDE_TIMEOUT)
+        out, complete = await self._parallel_read(GAMCommands.parallel_print_calendars(), emails, "calendars")
+        rows = parse_records(out) if out.strip() else []
+        # Every Calendar user's list holds their primary calendar, so someone who ended 0 with no row wasn't read: GAM drops a
+        # refused token without a word and exits 0 (validateCalendar → handleOAuthTokenError, softErrors; 7.52.05 source).
+        listed = {str(r.get("primaryEmail") or "").strip().lower() for r in rows}
+        unlisted = {e.strip().lower() for e in emails if e.strip()} - listed
+        if not complete or unlisted:   # an index missing someone's calendars would read as those calendars not existing
+            raise Incomplete("GAM couldn't read every person's calendars, so the index is as it was. Rebuild it to try again.")
         agg: dict = {}
-        for row in parse_records(out):
+        for row in rows:
             cid = str(row.get("id") or "").strip()
             low = cid.lower()
             if not cid or "#" in low or not low.endswith("@group.calendar.google.com"):

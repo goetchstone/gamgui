@@ -639,12 +639,6 @@ class GAMCommands:
         return ["delete", "org", org_unit]
 
     @staticmethod
-    def print_tokens() -> List[str]:
-        # Every account's OAuth grants, suspended accounts aside (GAM's default entity): one Directory API call
-        # per account. CSV `user,clientId,displayText,anonymous,nativeApp,userKey,scopes`. SwiftGamGui's printTokens.
-        return ["print", "tokens"]
-
-    @staticmethod
     def print_licenses() -> List[str]:
         # Audit runs' license usage (F3): every seat, `gam print licenses` with no product named (grammar 4498; read in
         # doPrintLicenses at the 7.52.04 tag). CSV `userId,productId,productDisplay,skuId,skuDisplay`, userId lowercased. With
@@ -829,6 +823,17 @@ class GAMCommands:
         return _in_parallel(["print", "forward", "enabledonly"])
 
     @staticmethod
+    def parallel_print_tokens() -> List[str]:
+        # Connected apps: each active person's own `user <u> print tokens`, GAM_PARALLEL at once (docs/scale.md). CSV
+        # `user,clientId,displayText,anonymous,nativeApp,userKey,scopes`, merged. See _in_parallel.
+        return _in_parallel(["print", "tokens"])
+
+    @staticmethod
+    def parallel_print_calendars() -> List[str]:
+        # The calendar index: each active person's calendar list, as print_user_calendars reads one, GAM_PARALLEL at once.
+        return _in_parallel(["print", "calendars", "fields", "id,summary,accessrole,primary", "formatjson"])
+
+    @staticmethod
     def parallel_print_delegates() -> List[str]:
         # The mail review's delegates read, in parallel as parallel_print_forward.
         return _in_parallel(["print", "delegates", "shownames"])
@@ -926,11 +931,6 @@ class GAMCommands:
     @staticmethod
     def print_user_calendars(email: str) -> List[str]:
         return ["user", email, "print", "calendars", "fields", "id,summary,accessrole,primary", "formatjson"]
-
-    @staticmethod
-    def print_all_calendars() -> List[str]:
-        # Every user's calendar list (incl. secondary calendars) — filtered by name in Python.
-        return ["all", "users", "print", "calendars", "fields", "id,summary,accessrole,primary", "formatjson"]
 
     @staticmethod
     def print_calendar_acls_cal(calendar_id: str) -> List[str]:

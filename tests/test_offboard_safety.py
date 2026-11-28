@@ -84,10 +84,9 @@ async def test_domain_wide_calls_get_the_long_timeout(tmp_path):
     runner = _RecordingRunner()
     conn = _conn(runner, tmp_path)
     await conn.remove_from_all_calendars("x@example.com")
-    await conn.scan_all_calendars()
     await conn.transfer_data("x@example.com", "drive,calendar", "m@example.com")
     domain_wide = [t for head, t in runner.timeouts if head == ["all", "users"]]
-    assert domain_wide == [DOMAIN_WIDE_TIMEOUT, DOMAIN_WIDE_TIMEOUT] and DOMAIN_WIDE_TIMEOUT > DEFAULT_TIMEOUT
+    assert domain_wide == [DOMAIN_WIDE_TIMEOUT] and DOMAIN_WIDE_TIMEOUT > DEFAULT_TIMEOUT
     assert all(t is None for head, t in runner.timeouts if head != ["all", "users"])
 
 
