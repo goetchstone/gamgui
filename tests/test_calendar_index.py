@@ -117,3 +117,15 @@ def test_the_index_keeps_whether_its_rooms_were_read(tmp_path):
     assert CalendarIndex(path).status().rooms_unread is True       # survives a restart
     idx.replace_all("d.com", [])
     assert idx.status().rooms_unread is False                      # the next whole rebuild clears it
+
+
+@pytest.mark.asyncio
+async def test_someone_gam_skipped_without_a_word_leaves_the_index_as_it_was(connector, gam_state):
+    # GAM drops a refused token without a word and exits 0 (validateCalendar, softErrors; the 7.52.05 source): the person
+    # has no row at all, not even their primary calendar, so they weren't read and the index isn't rebuilt (invariant 10).
+    from gamgui.core.phishing import Incomplete
+
+    (gam_state / "quiet").mkdir()
+    (gam_state / "quiet" / "carol@example.com").write_text("")
+    with pytest.raises(Incomplete):
+        await connector.scan_all_calendars(PEOPLE)

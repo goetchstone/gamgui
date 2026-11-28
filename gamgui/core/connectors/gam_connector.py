@@ -937,10 +937,15 @@ class GAMConnector(Connector):
         you'd search for, and excluding them keeps the index small on large tenants.
         """
         out, complete = await self._parallel_read(GAMCommands.parallel_print_calendars(), emails, "calendars")
-        if not complete:   # an index missing someone's calendars would read as those calendars not existing
+        rows = parse_records(out) if out.strip() else []
+        # Every Calendar user's list holds their primary calendar, so someone who ended 0 with no row wasn't read: GAM drops a
+        # refused token without a word and exits 0 (validateCalendar → handleOAuthTokenError, softErrors; 7.52.05 source).
+        listed = {str(r.get("primaryEmail") or "").strip().lower() for r in rows}
+        unlisted = {e.strip().lower() for e in emails if e.strip()} - listed
+        if not complete or unlisted:   # an index missing someone's calendars would read as those calendars not existing
             raise Incomplete("GAM couldn't read every person's calendars, so the index is as it was. Rebuild it to try again.")
         agg: dict = {}
-        for row in parse_records(out):
+        for row in rows:
             cid = str(row.get("id") or "").strip()
             low = cid.lower()
             if not cid or "#" in low or not low.endswith("@group.calendar.google.com"):
