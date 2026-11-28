@@ -56,6 +56,9 @@ def projected(argv: list, n: int, active: int, stdin_rows: int = 0) -> float:
         return L["startup"] + math.ceil(n / L["page_rows"]) * L["page"]
     if argv[:2] == ["all", "users"]:
         return L["startup"] + active * L["per_person"]
+    if argv[:1] == ["config"] and "num_threads" in argv:   # GAM's parallel loop: it looks for a free worker once a second
+        workers = int(argv[argv.index("num_threads") + 1])
+        return L["startup"] + stdin_rows * 1.0 / workers
     if argv[:2] in (["file", "-"], ["csv", "-"]):
         return L["startup"] + stdin_rows * L["per_person"]
     return L["call"]
@@ -171,7 +174,8 @@ def domain_wide(n: int, active: int) -> list:
     one = lambda argv, rows=0: projected(argv, n, active, rows)   # noqa: E731
     return [
         ("Directory read (cached 5 min)", one(C.print_users())),
-        ("Mail review: forwarding, then delegates", one(C.all_users_print_forward()) + one(C.all_users_print_delegates())),
+        ("Mail review: forwarding, then delegates (10 at once)",
+         one(C.parallel_print_forward(), active) + one(C.parallel_print_delegates(), active)),
         ("Connected apps (tokens: GAM visits every active person)", LATENCY["startup"] + active * LATENCY["per_person"]),
         ("Calendar index", one(C.print_all_calendars())),
         ("Signatures, one at a time (backup read + write each)", active * 2 * LATENCY["call"]),
