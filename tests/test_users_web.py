@@ -940,12 +940,16 @@ async def test_a_rebuild_that_couldnt_list_rooms_says_so_and_keeps_it(tmp_path):
     from gamgui.web.routes.calendars import _build_index
 
     class Conn:
-        async def scan_all_calendars(self, unread):
+        async def scan_all_calendars(self, emails, unread):
             unread.append("rooms")
             return [IndexedCalendar("c_x@group.calendar.google.com", "X", "o@example.com", "secondary", 1)]
 
+    class St:
+        async def users(self, force=False):
+            return [GAMUser("o@example.com")]
+
     idx, job = CalendarIndex(tmp_path / "c.db"), BatchJob(total=0)   # what start_job makes
-    await _build_index(job, Conn(), idx, DOMAIN)
+    await _build_index(job, St(), Conn(), idx, DOMAIN)
     assert not job.error and any("Room calendars couldn't be listed" in line for line in job.log)
     assert idx.status().rooms_unread is True
 

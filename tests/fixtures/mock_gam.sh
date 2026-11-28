@@ -1847,6 +1847,15 @@ if [ "${1:-}" = "user" ] && [ "${3:-}" = "print" ] && [ "${4:-}" = "calendars" ]
   else
     gam_row "$user" "$user" "{\"accessRole\": \"owner\", \"id\": \"$user\", \"primary\": true, \"summary\": \"$user\"}"
   fi
+  # The same person's rows from the domain-wide fixture (what `all users print calendars` answers), past the ones above:
+  # the calendar index reads each person this way since it went parallel (docs/scale.md), so one tenant answers both.
+  tail -n +2 "$GAM_MOCK_FIXTURES/all_calendars.csv" | while IFS= read -r line; do
+    [ "${line%%,*}" = "$(lower "$user")" ] || continue
+    rest=${line#*,}; cid=${rest%%,*}
+    [ "$cid" = "$(lower "$user")" ] && continue                                         # the primary, written above
+    [ "$user" = "alice@example.com" ] && grep -qF "\"id\": \"$cid\"" "$GAM_MOCK_FIXTURES/user_calendars.json" && continue
+    printf '%s\n' "$line"
+  done
   exit 0
 fi
 
@@ -3165,18 +3174,23 @@ fi
 if [ "${1:-}" = "user" ] && [ "${3:-}" = "print" ] && { [ "${4:-}" = "tokens" ] || [ "${4:-}" = "token" ]; }; then
   owner=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')
   [ $# -eq 4 ] || not_modelled "print tokens with $5"
-  if [ -n "${GAM_MOCK_STATE:-}" ] && [ -e "$GAM_MOCK_STATE/denied/tokens" ]; then
-    printf '\nERROR: Not Authorized to access this resource/api\n\nERROR: Reauthentication is needed, please run\n\ngam oauth create\n' 1>&2
-    exit 12
-  fi
   head -n 1 "$GAM_MOCK_FIXTURES/tokens.csv"
+  if [ -n "${GAM_MOCK_STATE:-}" ] && [ -e "$GAM_MOCK_STATE/tokens_gone/$owner" ]; then   # deleted mid-read (entityUnknownWarning)
+    printf 'User: %s, Does not exist\n' "$owner" 1>&2; exit 56
+  fi
   if ! in_directory "$owner"; then
     case "$owner" in
       *@example.com) printf 'User: %s, Does not exist\n' "$owner" 1>&2; exit 56 ;;
       *) printf 'User: %s, Service not applicable/Does not exist\n' "$owner" 1>&2; exit 73 ;;
     esac
   fi
+  # GAM announces the person (printGettingEntityItemForWhom) before the API call a refused admin token fails, as `print
+  # tokens` does for every account (failure-log 2026-10-30); ClientAPIAccessDeniedExit, API_ACCESS_DENIED_RC 12.
   printf 'Getting Access Tokens for %s\n' "$owner" 1>&2
+  if [ -n "${GAM_MOCK_STATE:-}" ] && [ -e "$GAM_MOCK_STATE/denied/tokens" ]; then
+    printf '\nERROR: Not Authorized to access this resource/api\n\nERROR: Reauthentication is needed, please run\n\ngam oauth create\n' 1>&2
+    exit 12
+  fi
   tail -n +2 "$GAM_MOCK_FIXTURES/tokens.csv" | while IFS= read -r line; do
     if [ "${line%%,*}" = "$owner" ]; then printf '%s\n' "$line"; fi
   done

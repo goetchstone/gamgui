@@ -172,8 +172,8 @@ def domain_wide(n: int, active: int) -> list:
     return [
         ("Directory read (cached 5 min)", one(C.print_users())),
         ("Mail review: forwarding, then delegates", one(C.all_users_print_forward()) + one(C.all_users_print_delegates())),
-        ("Connected apps (tokens: GAM visits every active person)", LATENCY["startup"] + active * LATENCY["per_person"]),
-        ("Calendar index", one(C.print_all_calendars())),
+        ("Connected apps (10 at once)", one(C.parallel_print_tokens(), active)),
+        ("Calendar index (10 at once)", one(C.parallel_print_calendars(), active)),
         ("Signatures, one at a time (backup read + write each)", active * 2 * LATENCY["call"]),
         ("Signatures, one GAM call (5.4): backup read", one(C.print_signatures_from_stdin(), active)),
         ("Suspend everyone inactive (cut-off read + write each)", round(active * 0.2) * 2 * LATENCY["call"]),

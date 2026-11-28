@@ -105,7 +105,7 @@ def test_only_a_reviewed_read_may_use_the_any_exit_door():
     # _courses_read: `print courses` (a READS builder), whose exit 56 can be only unknown-owner warnings over a whole table.
     # owned_calendars: `print calendars ownedsecondary` (a READS builder), which needs stderr's "Getting" line to tell a read
     # from GAM skipping a refused token without a word; any non-zero exit still raises.
-    # _mail_read: Reports' two `all users print forward|delegates` reads (READS builders), accounted line by line.
+    # _mail_read: Reports' two parallel reads (forward, delegates: GAM's loop over each active person), accounted per person.
     # signature_exact: `print signature` (a READS builder), whose "Getting" line tells a read from a silent skip (4.1).
     # audit_read: an audit run's step (F3), only a `print` read without todrive from core/audit_runs.step_argv, whose exits
     # each step names (60 is GAM's none; 56/73 keep the rows and name who wasn't read); any other raises.
@@ -113,11 +113,13 @@ def test_only_a_reviewed_read_may_use_the_any_exit_door():
     # none; any other non-zero exit raises (4.7).
     # folder_count: `print filelist select id:<folder> showparent` (a READS builder), whose 60 is a folder GAM didn't read,
     # said as unknown; any other non-zero exit raises (4.8).
+    # _parallel_read: GAM's parallel loop over each active person (connected apps, the calendar index; docs/scale.md), whose
+    # parent exits 0 whatever its workers did: each person's End line decides, and the parent's own other exit raises.
     # signatures_exact: `file - print signature` (roadmap 5.4), the same "Getting" rule as signature_exact a person at a time;
     # one person's failure sets the exit and the run goes on, so only who was read whole is in the answer.
     assert callers == {"find_message_copies", "find_spam_copies", "mailbox_copy", "script_projects", "_courses_read",
                        "owned_calendars", "_mail_read", "signature_exact", "audit_read", "shared_drives",
-                       "drive_permissions", "folder_count", "signatures_exact"}
+                       "drive_permissions", "folder_count", "signatures_exact", "_parallel_read"}
 
 
 # --- MessageCopies ------------------------------------------------------------------------------------------------------

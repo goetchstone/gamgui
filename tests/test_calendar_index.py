@@ -70,16 +70,19 @@ def test_index_survives_reopen(tmp_path):
     assert CalendarIndex(path).search("persisted")[0].summary == "Persisted"
 
 
+PEOPLE = ["alice@example.com", "carol@example.com"]   # the active people the directory gives the scan
+
+
 @pytest.mark.asyncio
 async def test_scan_all_calendars_filters_and_aggregates(connector):
     """Against the mock tenant: keep shared calendars + rooms, drop primaries/holidays, find owners."""
-    cals = await connector.scan_all_calendars()
+    cals = await connector.scan_all_calendars(PEOPLE)
     by_id = {c.id: c for c in cals}
 
     cal = by_id["c_train123@group.calendar.google.com"]
     assert cal.summary == "Training Calendar"
     assert cal.owner == "alice@example.com"                 # the accessRole=owner row
-    assert cal.subscribers == 2 and cal.kind == "secondary"
+    assert cal.subscribers == 1 and cal.kind == "secondary"      # the active people only: bob is suspended
 
     assert "alice@example.com" not in by_id                   # a user's PRIMARY calendar is excluded
     assert any(c.kind == "room" for c in cals)                # rooms folded in
@@ -95,14 +98,14 @@ async def test_a_room_list_that_failed_is_named_unread_and_the_rest_kept(connect
 
     monkeypatch.setattr(connector, "list_resources", refused)
     unread: list = []
-    cals = await connector.scan_all_calendars(unread)
+    cals = await connector.scan_all_calendars(PEOPLE, unread)
     assert unread == ["rooms"] and cals and not any(c.kind == "room" for c in cals)
 
 
 @pytest.mark.asyncio
 async def test_a_room_list_that_read_names_nothing_unread(connector):
     unread: list = []
-    await connector.scan_all_calendars(unread)
+    await connector.scan_all_calendars(PEOPLE, unread)
     assert unread == []
 
 

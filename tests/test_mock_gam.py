@@ -133,7 +133,6 @@ READS = {
     "print_filelist": [C.print_filelist("alice@example.com", "name contains 'x'")],
     "print_shared_drive_files": [C.print_shared_drive_files("alice@example.com", "0AFINANCEuk9PVA")],
     "report_users": [C.report_users("2026-06-16", ["accounts:used_quota_in_mb"])],
-    "print_tokens": [C.print_tokens()],
     "print_licenses": [C.print_licenses()],
     "print_tokens_of": [C.print_tokens_of(["alice@example.com", "bob@example.com"])],
     "print_all_admins": [C.print_all_admins()],
@@ -157,7 +156,6 @@ READS = {
     "print_calendar_acls": [C.print_calendar_acls("alice@example.com")],
     "print_resources": [C.print_resources()],
     "print_user_calendars": [C.print_user_calendars("alice@example.com")],
-    "print_all_calendars": [C.print_all_calendars()],
     "print_calendar_acls_cal": [C.print_calendar_acls_cal(CAL)],
     "print_calendar_data_owner": [C.print_calendar_data_owner(CAL)],
     "print_events": [C.print_events(CAL, query="standup")],
@@ -204,6 +202,8 @@ STDIN_COMMANDS = {
     # The parallel mail review (docs/scale.md): the active people, a `primaryEmail` column.
     "parallel_print_forward": (C.parallel_print_forward(), "primaryEmail\nalice@example.com\ncarol@example.com\n"),
     "parallel_print_delegates": (C.parallel_print_delegates(), "primaryEmail\nalice@example.com\ncarol@example.com\n"),
+    "parallel_print_tokens": (C.parallel_print_tokens(), "primaryEmail\nalice@example.com\ncarol@example.com\n"),
+    "parallel_print_calendars": (C.parallel_print_calendars(), "primaryEmail\nalice@example.com\ncarol@example.com\n"),
 }
 
 
