@@ -341,10 +341,12 @@ def _screens(p: Page, st):
     p.settle(OFFBOARD_DONE, timeout=60)
     yield "lifecycle/run"                          # the finished panel and its ✓/✗ log (plan A3)
     p.click("#jobs-toggle")
-    p.settle("!document.getElementById('jobs-panel').hidden && document.querySelector('#jobs-list a')")
+    # That run's own link, by its title: the tray lists running jobs first, so on a slow runner the Sheet export above,
+    # still running, was the first link, and its page has no panel (CI flake on #203, 2026-11-30).
+    run_link = "[...document.querySelectorAll('#jobs-list a')].find(a => a.textContent.startsWith('Offboarding '))"
+    p.settle(f"!document.getElementById('jobs-panel').hidden && {run_link}")
     yield "jobs/tray"                              # the header's tray, open, listing that run (plan U5)
-    p.goto(p.c.js("document.querySelector('#jobs-list a').getAttribute('href')"),
-           "document.querySelector('#job-panel [data-announce]')")
+    p.goto(p.c.js(f"{run_link}.getAttribute('href')"), "document.querySelector('#job-panel [data-announce]')")
     yield "jobs/page"                              # the run's own panel, on a page of its own
 
     p.goto("/incident")
