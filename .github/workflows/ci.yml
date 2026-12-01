@@ -34,7 +34,7 @@ jobs:
 
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python }})
-    timeout-minutes: 15   # a hung test fails the job fast instead of burning the 6h default
+    timeout-minutes: 25   # a hung test fails the job fast instead of burning the 6h default; macOS runs take 12-14 min
     strategy:
       fail-fast: false
       matrix:
