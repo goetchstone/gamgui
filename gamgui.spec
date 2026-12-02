@@ -1,6 +1,7 @@
 # PyInstaller spec — builds GamGUI.app (macOS).
 # Use scripts/build_app.sh, which vendors GAM and installs PyInstaller + pywebview first.
 import os
+import re
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
@@ -9,6 +10,9 @@ datas = [
     ("gamgui/web/static", "gamgui/web/static"),
 ]
 binaries = []
+# The bundle's version (Finder's Get Info, CFBundleShortVersionString) is the package's own, read from its one source.
+with open("gamgui/__init__.py", encoding="utf-8") as f:
+    VERSION = re.search(r'^__version__ = "([^"]+)"', f.read(), re.M)[1]
 hiddenimports = (
     collect_submodules("uvicorn")
     + collect_submodules("keyring.backends")
@@ -42,6 +46,7 @@ app = BUNDLE(
     name="GamGUI.app",
     icon=None,
     bundle_identifier="io.github.goetchstone.gamgui",
+    version=VERSION,
     info_plist={
         "NSHighResolutionCapable": True,
         "LSMinimumSystemVersion": "12.0",
