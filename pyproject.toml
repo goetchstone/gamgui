@@ -1,6 +1,6 @@
 [project]
 name = "gamgui"
-version = "0.0.1"
+version = "0.2.0"
 description = "A local, open-source macOS GUI for managing Google Workspace via GAM7 (connector-ready)."
 readme = "README.md"
 requires-python = ">=3.10"
