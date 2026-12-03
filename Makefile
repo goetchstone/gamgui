@@ -1,4 +1,4 @@
-.PHONY: venv setup setup-latest gam css test test-fast cov a11y lint lock run app clean help
+.PHONY: venv setup setup-latest gam css test test-fast cov a11y lint lock run app release clean help
 
 VENV := .venv
 PY := $(VENV)/bin/python
@@ -25,6 +25,7 @@ help:
 	@echo "               refresh every pin with: make lock ARGS=--upgrade"
 	@echo "make run     - launch the app (native window; falls back to a browser URL)"
 	@echo "make app     - build the standalone macOS .app (PyInstaller, macOS only)"
+	@echo "make release - the tagged version's .app, Developer ID signed, notarized and zipped (scripts/release_app.sh)"
 	@echo "make clean   - remove venv and build artifacts"
 
 venv:
@@ -103,6 +104,9 @@ run:
 
 app:
 	./scripts/build_app.sh
+
+release:
+	./scripts/release_app.sh
 
 clean:
 	rm -rf $(VENV) build dist *.egg-info .pytest_cache

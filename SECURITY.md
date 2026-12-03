@@ -189,7 +189,9 @@ CPython security release, rebuild `.venv` from the new python.org 3.14.x (`make 
   [Live verification status](README.md#live-verification-status) and rehearse anything unproven on a
   throwaway user, event, or calendar first.
 - Account deletion is reversible only within Google's ~20-day window.
-- There are no released builds: build and run it yourself. A build is signed for your own Mac (a
-  local certificate or ad hoc), not notarized for distribution to other Macs.
+- A release's download is signed with the maintainer's Developer ID and notarized by Apple; check it
+  against the `.sha256` published beside it. A build of your own is signed for your own Mac (a local
+  certificate or ad hoc), not notarized. The release script builds only from the tagged version's code,
+  entitlements and pins, with GAM fetched afresh against its checksum.
 - GamGUI is provided **as-is under the MIT License, with no warranty**. You are responsible for what
   you run against your own tenant.

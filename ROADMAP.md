@@ -90,7 +90,8 @@ Everything below is planned for both apps.
   reads and keeps everyone's current signature, one `csv` call sets them all, the rows on GAM's standard
   input. No live ✓/✗ list and no Stop; GAM's own per-person line, never its exit, says who was set, and
   Retry runs the rest one at a time. Not run on a real domain yet.
-- **Notarization**, if the app is ever to be handed to another Mac. Needs an Apple Developer ID.
+- **Notarization**: built (2026-12-03). `make release` signs the tagged version with a Developer ID, notarizes,
+  staples and zips it for the GitHub release. Signed and notarized downloads start with v0.2.0.
 
 ## Deliberate trade-offs
 
