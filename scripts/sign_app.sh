@@ -19,7 +19,11 @@ set -euo pipefail
 APP="$1"
 ID="$2"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-sign() { codesign --force --options runtime --sign "$ID" "$@"; }
+# Notarization needs Apple's secure timestamp on every signature; a local or ad-hoc one gets none, so a
+# build signs offline.
+TS="--timestamp=none"
+case "$ID" in "Developer ID Application: "*) TS="--timestamp" ;; esac
+sign() { codesign --force --options runtime "$TS" --sign "$ID" "$@"; }
 
 # --deep re-signs every nested Mach-O, gam included, with the app's options. So gam is signed after
 # it, and the bundle is then resealed (without --deep) so its seal records gam's new signature.

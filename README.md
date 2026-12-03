@@ -43,9 +43,14 @@ time.
   yourself. Read only, and **untested on a real school domain**: if you run one,
   [tell us how it went](https://github.com/goetchstone/gamgui/issues/new?template=live_verification.yml).
 
-**How to get it:** there is **no notarized download yet** — you build it from source on your own Mac.
-It takes a few minutes and Python 3.10+ (macOS ships 3.9: `brew install python@3.13` first); no
-Google credentials are needed to build:
+**How to get it:** download `GamGUI-<version>-arm64.zip` from the
+[latest release](https://github.com/goetchstone/gamgui/releases/latest), unzip it and move GamGUI.app to
+Applications. It is signed with a Developer ID and notarized by Apple, for Apple silicon Macs on macOS 26.6 or
+later (the bundled GAM's floor). Check the zip against the `.sha256` beside it:
+`shasum -a 256 -c GamGUI-<version>-arm64.zip.sha256`.
+
+Or build it from source on your own Mac. It takes a few minutes and Python 3.10+ (macOS ships 3.9:
+`brew install python@3.13` first); no Google credentials are needed to build:
 
 ```bash
 git clone https://github.com/goetchstone/gamgui.git && cd gamgui
@@ -418,8 +423,11 @@ make app       # PyInstaller -> dist/GamGUI.app (bundles Python + the GAM7 binar
 build/venv/bin/python scripts/check_app.py dist/GamGUI.app   # optional: CI's smoke check of the bundle
 ```
 
-For distribution to other Macs you must codesign + notarize the bundle (including the embedded gam
-binary); running it yourself needs no signing.
+Running it yourself needs no Apple account. A release for other Macs is `make release`
+(`scripts/release_app.sh`): from a clean tree whose app code matches the version's tag, it builds with your
+**Developer ID Application** identity (secure timestamp on every binary, `gam` included), checks each binary's
+signature, notarizes with a stored `notarytool` profile, staples, and writes
+`dist/GamGUI-<version>-<arch>.zip` and its `.sha256` for the release. The script's header has the one-time setup.
 
 ### Stop the Keychain prompts
 
@@ -431,6 +439,10 @@ Developer account needed — that's only for shipping the app to *other* people'
 self-signed code-signing cert** named `GamGUI Local`. Once it exists in your login keychain,
 `scripts/build_app.sh` signs with it **automatically**, so your one-time **Always Allow** persists
 across launches *and* rebuilds.
+
+A downloaded release is already signed with a stable Developer ID, so this is only for a build of your
+own. Switching between a download and your own build asks once per credential again: the Keychain
+remembers "Always Allow" per signer.
 
 Create it once, either way:
 

@@ -37,7 +37,7 @@ def _entitlements(name: str) -> dict:
 
 def test_every_codesign_uses_the_hardened_runtime():
     sign = (SCRIPTS / "sign_app.sh").read_text()
-    assert re.search(r"^sign\(\) \{ codesign --force --options runtime --sign ", sign, re.M)
+    assert re.search(r'^sign\(\) \{ codesign --force --options runtime "\$TS" --sign ', sign, re.M)
     raw = [ln for ln in sign.splitlines() if re.match(r"\s*codesign\b", ln) and "--verify" not in ln]
     assert raw == []  # every signing call goes through sign()
     # The deep sign re-signs gam with the app's options, so gam must be signed after it, then resealed.
@@ -94,3 +94,64 @@ def test_gam_entitlements_match_the_vendored_upstream_binary():
         capture_output=True, check=True,
     ).stdout
     assert _entitlements("gam.entitlements") == plistlib.loads(out)
+
+
+def test_only_a_developer_id_signature_is_timestamped():
+    # Notarization needs Apple's secure timestamp; a local or ad-hoc build signs offline.
+    sign = (SCRIPTS / "sign_app.sh").read_text()
+    assert 'TS="--timestamp=none"' in sign
+    assert re.search(r'case "\$ID" in "Developer ID Application: "\*\) TS="--timestamp" ;; esac', sign)
+
+
+def test_release_signs_only_through_the_build_and_checks_what_it_ships():
+    rel = (SCRIPTS / "release_app.sh").read_text()
+    assert not re.search(r"^\s*codesign .*--sign", rel, re.M)  # signing stays in sign_app.sh
+    assert 'CODESIGN_IDENTITY="$ID" ./scripts/build_app.sh' in rel
+    for step in ("scripts/check_app.py", "notarytool submit", "--wait", "stapler staple",
+                 "stapler validate", "source=Notarized Developer ID", "shasum -a 256"):
+        assert step in rel, step
+    # The download is the tag's code: a clean tree, the tag present, the app's inputs unchanged since.
+    assert "git status --porcelain" in rel and 'refs/tags/$TAG' in rel
+    assert 'git diff --quiet "$TAG" HEAD -- "${INPUTS[@]}"' in rel
+    inputs = set(re.search(r"INPUTS=\(([^)]*)\)", rel).group(1).split())
+    # What decides the bundle's content can't be newer than the tag: code, pins, and the entitlements
+    # signed into it. Only the procedure (build_app.sh, sign_app.sh, release_app.sh, check_app.py) may be.
+    assert {"gamgui", "gamgui.spec", "main.py", "requirements", "scripts/app.entitlements",
+            "scripts/gam.entitlements", "scripts/fetch_gam.sh", "scripts/gam_checksums.txt",
+            "scripts/build_css.sh", "scripts/tailwind_checksums.txt"} <= inputs
+    # The gitignored GAM is refetched against its pin, ignored bundled files are refused, and the build
+    # must leave the tree clean (it rewrites app.css and VERSION).
+    assert re.search(r"^\./scripts/fetch_gam\.sh$", rel, re.M)
+    assert "--ignored -- gamgui/web/templates gamgui/web/static" in rel
+    assert rel.index("./scripts/fetch_gam.sh") < rel.index("./scripts/build_app.sh")
+    assert rel.count("git status --porcelain)") == 2
+    # Under pipefail an early-exiting `grep -q` fails a good spctl assessment (SIGPIPE on its writer).
+    assert not re.search(r"spctl[^\n]*[^|]\|[^|]", rel)
+
+
+def _run_release_with_identities(tmp_path, listing: str):
+    shim = tmp_path / "bin"
+    shim.mkdir()
+    sec = shim / "security"
+    sec.write_text("#!/bin/sh\ncat <<'X'\n" + listing + "X\n")
+    sec.chmod(0o755)
+    env = {"PATH": f"{shim}:/usr/bin:/bin", "HOME": str(tmp_path)}
+    return subprocess.run(["bash", str(SCRIPTS / "release_app.sh")], capture_output=True, text=True,
+                          env=env, cwd=tmp_path)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the release script runs on macOS")
+@pytest.mark.parametrize(
+    ("listing", "said"),
+    [
+        ('  1) ABC "Apple Development: dev@example.com (AAAAAAAAAA)"\n', "No Developer ID Application identity"),
+        ('  1) ABC "Developer ID Application: One (AAAAAAAAAA)"\n'
+         '  2) DEF "Developer ID Application: Two (BBBBBBBBBB)"\n', "More than one"),
+    ],
+)
+def test_release_refuses_before_building_without_one_developer_id(tmp_path, listing, said):
+    # A shimmed `security`, so the check reads no real keychain; it stops before any build or notary call.
+    r = _run_release_with_identities(tmp_path, listing)
+    assert r.returncode == 1
+    assert said in r.stderr
+    assert "Building" not in r.stdout
