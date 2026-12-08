@@ -295,7 +295,7 @@ acl_notify_tail() {
 
 case "${1:-}" in
   version)
-    echo "GAM 7.53.01 - mock"
+    echo "GAM 7.55.00 - mock"
     exit 0
     ;;
 esac
