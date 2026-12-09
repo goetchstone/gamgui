@@ -41,6 +41,19 @@ fi
 
 ARGS="$*"
 
+# GAM 7.56.00's main() refuses an argument wrapped in curly (smart) quotes, or opening one it never closes, before it reads
+# gam.cfg or does anything (findCurlyQuotedArgument; “ and ‘ close with ” and ’, which also close themselves). A value that
+# only contains a quotation passes. USAGE_ERROR_RC, nothing on stdout.
+for a in "$@"; do
+  case "$a" in “*) c='”' ;; ”*) c='”' ;; ‘*) c='’' ;; ’*) c='’' ;; *) continue ;; esac
+  case "$a" in “*) rest="${a#“}" ;; ”*) rest="${a#”}" ;; ‘*) rest="${a#‘}" ;; ’*) rest="${a#’}" ;; esac
+  case "$a" in *”|*’) bad=1 ;; *) case "$rest" in *"$c"*) bad=0 ;; *) bad=1 ;; esac ;; esac
+  if [ "$bad" = 1 ]; then
+    printf 'ERROR: The argument >>>%s<<< is quoted with curly (smart) quotes, which are not recognized as quotes; retype them as straight quotes " or '"'"'\n' "$a" 1>&2
+    exit 2
+  fi
+done
+
 # GAM finds no gam.cfg in the private GAMCFGDIR the runner hands it per call, so it initializes one and says so on
 # stdout, before any command (_writeGamCfgFile, Act.INITIALIZE). Every read comes through the runner's strip of this.
 if [ -n "${GAMCFGDIR:-}" ]; then
@@ -295,7 +308,7 @@ acl_notify_tail() {
 
 case "${1:-}" in
   version)
-    echo "GAM 7.53.01 - mock"
+    echo "GAM 7.56.00 - mock"
     exit 0
     ;;
 esac
@@ -3675,17 +3688,19 @@ EOF_ITEMS
   exit $rc
 fi
 
-# `gam print alerts` (doPrintShowAlerts at the 7.52.04 tag; a named report, plan F7a): the Alert Center through the service
+# `gam print alerts` (doPrintShowAlerts at the 7.56.00 tag; a named report, plan F7a): the Alert Center through the service
 # account as the admin. Titles alertId,createTime always, then (sort titles) startTime,endTime,customerId,type,source,
 # deleted and the flattened rest; none the two titles alone, exit 0 (60 never set). GAM_MOCK_STATE/denied/alerts is the
-# service refused: userServiceNotEnabledWarning "User: <admin>, Alerts Service/App not enabled", exit 73, and no CSV (the
-# function returns before writing it). GAM_MOCK_STATE/alerts_token_silent is a token Google refuses with one of
-# REFRESH_PERM_ERRORS: handleOAuthTokenError returns None without a word, so nothing at all is written, exit 0.
+# service refused: 7.56.00 throws only badRequest/invalidArgument, so a 403 reaches callGAPI's systemErrorExit,
+# "ERROR: 403: permissionDenied - <message>", HTTP_ERROR_RC 9, and no CSV (7.53.01 caught it as "Alerts Service/App not
+# enabled", 73). GAM_MOCK_STATE/alerts_token_silent is a token Google refuses with one of REFRESH_PERM_ERRORS:
+# handleOAuthTokenError returns None without a word and buildGAPIAlertCenterServiceObject exits with the unset rc, so
+# nothing at all is written, exit 0.
 if [ "${1:-}" = "print" ] && [ "${2:-}" = "alerts" ]; then
   [ $# -eq 2 ] || not_modelled "print alerts with options"
   if [ -n "${GAM_MOCK_STATE:-}" ] && [ -e "$GAM_MOCK_STATE/alerts_token_silent" ]; then exit 0; fi
   if [ -n "${GAM_MOCK_STATE:-}" ] && [ -e "$GAM_MOCK_STATE/denied/alerts" ]; then
-    printf 'User: admin@example.com, Alerts Service/App not enabled\n' 1>&2; exit 73
+    printf '\nERROR: 403: permissionDenied - The caller does not have permission\n' 1>&2; exit 9
   fi
   if [ -n "${GAM_MOCK_STATE:-}" ] && [ -e "$GAM_MOCK_STATE/no_alerts" ]; then echo "alertId,createTime"; exit 0; fi
   # flattenJSON(alert, timeObjects=ALERT_TIME_OBJECTS) also writes updateTime and metadata.* raw (not time objects; etag is

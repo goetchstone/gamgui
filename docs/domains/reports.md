@@ -46,7 +46,7 @@ A check of the whole tenant: each active person's `user <u> print tokens`, one D
 ## Gotchas / mock-lies traps
 `tests/fixtures/mock_gam.sh` matches only `report users` and dumps a **fixed 3-row CSV, ignoring `date` and `parameters`**. So live-untested here:
 - The **lookback loop** in `usage_report` — the mock returns data on the first date, so the "recent dates lag, walk back" logic and the empty `{"date":"","rows":[]}` fallback never run in tests.
-- A **typo'd parameter name** in `USAGE_PARAMS` still passes green (the mock never reads what you asked for). Verify names against the vendored grammar `report users ... [(fields|parameters <String>)]` in `gamgui/resources/gam7/GamCommands.txt:4781`.
+- A **typo'd parameter name** in `USAGE_PARAMS` still passes green (the mock never reads what you asked for). Verify names against the vendored grammar `report users ... [(fields|parameters <String>)]` in `gamgui/resources/gam7/GamCommands.txt:4804`.
 - `parse_usage` keys by column **name**, so the mock's column order (which differs from `USAGE_PARAMS`) doesn't catch an ordering bug — real GAM also keys by header, so that's fine, but don't rely on the mock to prove field wiring.
 
 ## Testing / live-verification status

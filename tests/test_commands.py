@@ -114,7 +114,7 @@ def test_lifecycle_commands():
     combined = GAMCommands.create_datatransfer("a@e.com", "drive,calendar", "b@e.com")
     assert combined == ["create", "datatransfer", "a@e.com", "drive,calendar", "b@e.com"]
     assert combined[3] == "drive,calendar"  # not split into two tokens
-    # `[private|shared|all]` (GamCommands.txt 3599): GAM sends PRIVACY_LEVEL only when one is named.
+    # `[private|shared|all]` (GamCommands.txt 3614): GAM sends PRIVACY_LEVEL only when one is named.
     assert GAMCommands.create_datatransfer("a@e.com", "drive,calendar", "b@e.com", privacy="all") == [
         "create", "datatransfer", "a@e.com", "drive,calendar", "b@e.com", "all"]
     with pytest.raises(ValueError):
@@ -127,7 +127,7 @@ def test_lifecycle_commands():
     assert ev[:7] == ["user", "mgr@e.com", "add", "event", "primary", "summary", "Confirm delete"]
     assert "start" in ev and "allday" in ev and "2026-07-23" in ev and "description" in ev and "attendee" in ev
     # GAM's `add event` defaults sendUpdates to none: the attendee would get no invitation email.
-    # `[<EventNotificationAttribute>]` follows the attributes (GamCommands.txt 6469; `sendupdates all`, 6460).
+    # `[<EventNotificationAttribute>]` follows the attributes (GamCommands.txt 6495; `sendupdates all`, 6486).
     assert ev[-4:] == ["attendee", "it@e.com", "sendupdates", "all"]
     alone = GAMCommands.add_calendar_event("mgr@e.com", "Confirm delete", "2026-07-23", "2026-07-24")
     assert "sendupdates" not in alone and "attendee" not in alone        # nobody to notify
@@ -236,7 +236,7 @@ def test_set_vacation_names_every_setting_gam_would_otherwise_keep():
     # GAM's `vacation` merges into the stored settings (setVacation: getVacation, update, write back):
     # a flag or date the command leaves out keeps its old value — a leaver's old "only people in my
     # organization" or past last day would survive the offboarding auto-reply. So every one is sent
-    # (GamCommands.txt 8286-8288: `contactsonly [<Boolean>]`, `domainonly [<Boolean>]`,
+    # (GamCommands.txt 8357-8361: `contactsonly [<Boolean>]`, `domainonly [<Boolean>]`,
     # `start <Date>|Started`, `end <Date>|NotSpecified`).
     assert GAMCommands.set_vacation("a@e.com", "S", "M") == [
         "user", "a@e.com", "vacation", "on", "subject", "S", "message", "M", "html",
