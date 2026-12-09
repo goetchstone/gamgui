@@ -168,6 +168,21 @@ async def test_set_and_clear_vacation(connector):
     assert r2.ok is True
 
 
+@pytest.mark.parametrize("subject", ["“Away”", "‘Away", "”Away"])
+async def test_a_smart_quoted_value_is_refused_not_saved(connector, subject):
+    # GAM 7.56.00 refuses an argument wrapped in curly quotes, before it does anything (findCurlyQuotedArgument in
+    # main): a text field's smart quotes come back as a failed write, never a quiet success.
+    r = await connector.set_vacation("alice@example.com", subject, "away", start="2026-07-01")
+    assert r.ok is False
+    assert "curly (smart) quotes" in r.detail
+    assert _audit_rows(connector)[-1] == ("set_vacation", "alice@example.com", False)
+
+
+async def test_a_quotation_inside_a_value_still_passes(connector):
+    r = await connector.set_vacation("alice@example.com", "Away “until Monday”", "back ‘soon’", start="2026-07-01")
+    assert r.ok is True
+
+
 async def test_resolve_links_workspace_account(connector):
     from gamgui.core.connectors.person import Person
 

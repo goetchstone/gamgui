@@ -108,7 +108,7 @@ def test_the_table_s_csv_is_the_whole_read(client):  # noqa: F811
     ("org_units", "orgs_failed", "", False),                                                       # 50, no CSV
     ("mobile_devices", "denied/mobile", "", False),                                                # 12, no CSV
     ("alerts", "alerts_token_silent", "GAM ended without writing the table", False),               # nothing at all, exit 0
-    ("alerts", "denied/alerts", "", False),                                                        # 73, no CSV
+    ("alerts", "denied/alerts", "", False),                                                        # 9, no CSV
     ("data_transfers", "denied/datatransfers", "", False),                                         # 50, no CSV
     ("data_transfers", "denied/transferapps", "", False),                                          # 61, no CSV
 ], ids=lambda v: v if isinstance(v, str) and "/" not in v and " " not in v else None)

@@ -26,7 +26,7 @@ from typing import List, Mapping, Optional, Sequence, Tuple
 # `scripts/fetch_gam.sh` (TAG), the mock, and the version tests must all match this; that's enforced by
 # tests/test_command_contract.py so they can't drift. Bump deliberately via the "Updating GAM" runbook.
 # Compared (as a substring) against the running `gam version` for the fail-soft runtime self-check.
-EXPECTED_GAM_VERSION = "7.53.01"
+EXPECTED_GAM_VERSION = "7.56.00"
 
 # Roles accepted by Google Directory for group membership.
 GROUP_ROLES = ("member", "manager", "owner")
@@ -342,7 +342,7 @@ def signature_read_as_file(body: str) -> Optional[str]:
 
 def license_sku(product_id: str, sku_id: str) -> str:
     """A license seat as GAM's `nv:<productId>:<skuId>` (roadmap 4.3): the IDs `print licenses` gave, so GAM's own SKU table
-    never picks the product. GAM ignores `product <ProductID>` (getLicenseParameters rebinds a local at the 7.52.04 tag) and
+    never picks the product. GAM ignored `product <ProductID>` until 7.56.00 (getLicenseParameters rebound a local) and
     refuses a SKU its table doesn't know unless it is `nv:`. getProductAndSKU splits at the first `:` after `nv:`, the
     add/delete list splits at `,`, and getGoogleSKU strips spaces: an ID those would change is refused here."""
     product_id, sku_id = str(product_id), str(sku_id)
@@ -354,14 +354,14 @@ def license_sku(product_id: str, sku_id: str) -> str:
 
 
 # How many GAM workers a parallel read runs at once (docs/scale.md). Each is a whole forked GAM exchanging its own token, so
-# a handful, not hundreds. GAM's dispatcher (MultiprocessGAMCommands) looks for a free worker once a second when all are
-# busy, so 10 workers manage about 10 people a second: ~33 minutes for 20,000, where one process visiting each in turn took
-# ~2.8 hours a read.
+# a handful, not hundreds. GAM's dispatcher (MultiprocessGAMCommands) looked for a free worker once a second when all were
+# busy (about 10 people a second, ~33 minutes for 20,000, where one process visiting each in turn took ~2.8 hours a read);
+# from 7.56.00 it looks every 0.1 s, so each worker's own run bounds it. Re-measure with the scale bench before quoting a rate.
 GAM_PARALLEL = 10
 
 
 def _in_parallel(read: Sequence[str]) -> List[str]:
-    """One read a person, GAM_PARALLEL at once, by GAM 7.52.05's own loop. `config num_threads N` sets the worker pool for this
+    """One read a person, GAM_PARALLEL at once, by GAM's own loop (since 7.52.05). `config num_threads N` sets the worker pool for this
     call only (in memory; `save` never written). `redirect csv - multiprocess` merges every worker's rows into one CSV,
     written once at the end on stdout. `csv - showcmds true` takes the addresses from stdin (`primaryEmail`, one a row) and
     writes "<ts>,<i>/<N>,Start,0,<cmd>" and "<ts>,<i>/<N>,End,<rc>,<cmd>" on stderr for each, which is how each person's
@@ -1017,14 +1017,14 @@ class GAMCommands:
 
     @staticmethod
     def deprovision_user(email: str) -> List[str]:
-        # `deprovision|deprov [popimap] [signout] [turnoff2sv]` (GamCommands.txt 7899): deletes the
+        # `deprovision|deprov [popimap] [signout] [turnoff2sv]` (GamCommands.txt 7944): deletes the
         # user's app passwords, invalidates their backup codes and deletes their OAuth tokens; with
         # `signout`, then ends every web and device session. Not `turnoff2sv` (it would weaken a
         # locked account and nobody needs to sign in as the leaver — the manager gets delegation);
         # not `popimap` (POP/IMAP need a password, app password or token, all revoked here).
         return ["user", email, "deprovision", "signout"]
 
-    # `[private|shared|all]` (GamCommands.txt 3599): which of the old owner's Drive files move — `all`
+    # `[private|shared|all]` (GamCommands.txt 3614): which of the old owner's Drive files move — `all`
     # is both. GAM sends PRIVACY_LEVEL only when one is named, and only to a listed app that takes it
     # (Drive; with no such app it is a usage error), so without one the Data Transfer API's own
     # default decides whether the files the old owner had shared move.
@@ -1072,7 +1072,7 @@ class GAMCommands:
         if attendee:
             # GAM's `add event` defaults sendUpdates to none (read from the vendored build), so an
             # attendee would get no invitation email. `[<EventNotificationAttribute>]` comes after the
-            # attributes (GamCommands.txt 6469; `sendupdates all|…|none`, 6460).
+            # attributes (GamCommands.txt 6495; `sendupdates all|…|none`, 6486).
             argv += ["attendee", attendee, "sendupdates", "all"]
         return argv
 
@@ -1174,7 +1174,7 @@ class GAMCommands:
         # GAM's `vacation` does not replace the settings: it reads them, overwrites only the fields the
         # command names, and writes the result back (setVacation, read from the vendored build). So every
         # setting is named — each flag as an explicit Boolean, a missing date as `Started`/`NotSpecified`
-        # (no date; GamCommands.txt 8286-8288) — or a leftover "domain only" or past end date survives.
+        # (no date; GamCommands.txt 8357-8361) — or a leftover "domain only" or past end date survives.
         argv = ["user", email, "vacation", "on", "subject", subject, "message", message]
         if html:
             argv.append("html")
