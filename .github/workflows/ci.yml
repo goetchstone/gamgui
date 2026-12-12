@@ -63,6 +63,30 @@ jobs:
         if: matrix.os == 'macos-latest' && matrix.python == '3.14'
         run: pytest -q --cov --cov-report=term
 
+  windows:
+    # Experimental Windows support: the code that differs there (core/fsys, the DPAPI vault, the runner's process
+    # handling, every store on top of fsys) runs on real Windows. Tests that run the shell-script mock gam are
+    # skipped there (tests/conftest.py); they run on macOS and Linux above.
+    name: windows (experimental)
+    timeout-minutes: 25
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install (hash-locked, wheels only)
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r requirements/dev.txt
+
+      - name: Run the Windows-relevant tests
+        run: >-
+          pytest -q tests/test_imports_everywhere.py tests/test_fsys.py tests/test_dpapi_vault.py
+          tests/test_ephemeral.py tests/test_schedules.py tests/test_signature_backups.py tests/test_incident_kept.py
+          tests/test_setup.py tests/test_runner.py tests/test_roster.py
+
   a11y:
     # tests/test_a11y.py: axe-core over every main screen of the mock-backed app in headless Chrome,
     # its serious/critical violations held to tests/a11y/baseline.json. macos-latest ships Google
@@ -233,7 +257,7 @@ jobs:
     name: ci-ok
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [lint, test, a11y, gam-compat, app, fuzz]
+    needs: [lint, test, windows, a11y, gam-compat, app, fuzz]
     if: always()
     permissions:
       contents: read

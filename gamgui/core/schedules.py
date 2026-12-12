@@ -44,6 +44,7 @@ from datetime import date, datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from . import fsys
 from .paths import app_data_dir
 
 logger = logging.getLogger(__name__)
@@ -180,7 +181,7 @@ class ScheduleStore:
         self.path = self.root / "schedules.json"
         self.set_aside: Optional[Path] = None     # where a file that wasn't a store went: said on the screen
 
-    def _folder_fd(self, make: bool) -> Optional[int]:
+    def _folder_fd(self, make: bool) -> Optional[fsys.Dir]:
         """The store's folder as a held descriptor, never through a link (O_NOFOLLOW with O_DIRECTORY), ours, `0700` when
         made. None when it doesn't exist and ``make`` is off. StoreProblem, in words, for a link, a file or another user's."""
         if make:
@@ -190,7 +191,7 @@ class ScheduleStore:
             except FileExistsError:
                 pass
         try:
-            fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            fd = fsys.open_dir(self.root)
         except FileNotFoundError:
             if make:
                 raise
@@ -201,14 +202,14 @@ class ScheduleStore:
                                    "nothing is saved there.") from exc
             raise StoreProblem(_UNREAD) from exc
         try:
-            info = os.fstat(fd)
-            if info.st_uid != os.getuid():
+            info = fsys.dir_stat(fd)
+            if not fsys.mine(info):
                 raise StoreProblem(f"{self.root} belongs to another user, so what is due is unknown and nothing is saved "
                                    "there.")
-            if make and stat.S_IMODE(info.st_mode) != 0o700:
-                os.fchmod(fd, 0o700)
+            if make and isinstance(fd, int) and stat.S_IMODE(info.st_mode) != 0o700:   # Windows: no mode bits
+                fsys.make_private(fd, 0o700)
         except BaseException:
-            os.close(fd)
+            fsys.close_dir(fd)
             raise
         return fd
 
@@ -218,7 +219,7 @@ class ScheduleStore:
             return {}
         try:
             try:   # not following a link, and not hanging on a FIFO: the regular-file check can only follow the open
-                fd = os.open(self.path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=folder)
+                fd = fsys.open_in(folder, self.path.name, os.O_RDONLY | fsys.O_NONBLOCK | fsys.O_CLOEXEC)
             except FileNotFoundError:
                 return {}
             except OSError as exc:
@@ -250,14 +251,14 @@ class ScheduleStore:
             except (ValueError, TypeError, AttributeError, UnicodeDecodeError, OverflowError, RecursionError):
                 return self._move_aside(folder)
         finally:
-            os.close(folder)
+            fsys.close_dir(folder)
 
-    def _move_aside(self, folder: int) -> Dict[str, Dict[str, Schedule]]:
+    def _move_aside(self, folder: fsys.Dir) -> Dict[str, Dict[str, Schedule]]:
         """Keep a file that isn't a store under a new name in the held ``folder``, and start empty: a save then writes a
         new file instead of over it. One that can't be moved stays, unknown, and nothing is saved over it."""
         aside = f"{self.path.name}.unreadable-{int(time.time())}-{secrets.token_hex(3)}"
         try:
-            os.replace(self.path.name, aside, src_dir_fd=folder, dst_dir_fd=folder)
+            fsys.replace_in(folder, self.path.name, aside)
         except OSError as exc:
             raise StoreProblem("The schedules file isn't one GamGUI can read, and it couldn't be moved aside, so what is "
                                "due is unknown and nothing is saved over it.") from exc
@@ -273,7 +274,7 @@ class ScheduleStore:
         assert folder is not None
         try:
             temp = f".schedules-{secrets.token_hex(6)}"
-            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=folder)
+            fd = fsys.open_in(folder, temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | fsys.O_CLOEXEC, 0o600)
             try:
                 written = 0
                 while written < len(body):
@@ -281,17 +282,17 @@ class ScheduleStore:
                 os.fsync(fd)      # whole on disk before it replaces the file: a crash never leaves it empty
                 os.close(fd)
                 fd = -1
-                os.replace(temp, self.path.name, src_dir_fd=folder, dst_dir_fd=folder)
+                fsys.replace_in(folder, temp, self.path.name)
             except BaseException:
                 if fd >= 0:
                     os.close(fd)
                 try:
-                    os.unlink(temp, dir_fd=folder)
+                    fsys.unlink_in(folder, temp)
                 except OSError:
                     pass
                 raise
         finally:
-            os.close(folder)
+            fsys.close_dir(folder)
 
     def schedules(self, domain: str) -> Dict[str, Schedule]:
         """``domain``'s schedules by run key. StoreProblem when they can't be told."""
@@ -341,6 +342,13 @@ class ScheduleStore:
             return len(gone or {})
 
 
+def _a_real_folder(info: os.stat_result) -> bool:
+    """An lstat that is a folder and not a link. On Windows a junction can lstat as a folder, so a reparse point is
+    refused too (fsys keeps its own check private)."""
+    reparse = getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return stat.S_ISDIR(info.st_mode) and not reparse
+
+
 def _private_folder(folder: Path) -> None:
     """``folder`` made if need be, ``0700``; StoreProblem when it is a link, not a folder or another user's."""
     try:
@@ -352,11 +360,11 @@ def _private_folder(folder: Path) -> None:
         except FileExistsError:
             pass
         info = os.lstat(folder)
-    if not stat.S_ISDIR(info.st_mode):
+    if not _a_real_folder(info):
         raise StoreProblem(f"{folder} isn't a folder (it may be a link), so nothing is kept there.")
-    if info.st_uid != os.getuid():
+    if not fsys.mine(info):
         raise StoreProblem(f"{folder} belongs to another user, so nothing is kept there.")
-    if stat.S_IMODE(info.st_mode) != 0o700:
+    if not fsys.windows() and stat.S_IMODE(info.st_mode) != 0o700:   # Windows has no mode bits to set
         os.chmod(folder, 0o700)
 
 
@@ -449,7 +457,7 @@ class KeptRuns:
                              ensure_ascii=False)
                   for f, t in zip(findings, tables, strict=True) if t.kept]
         temp = folder / f"{_TEMP_PREFIX}{kept_id}"
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        fd = fsys.open_file(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
             data = ("\n".join(lines) + "\n").encode("utf-8")
             written = 0
@@ -542,7 +550,7 @@ class KeptRuns:
     def _read(self, path: Path, domain: str, run: str, whole: bool) -> KeptRun:
         kept_id = path.stem
         try:   # not following a link, and not hanging on a FIFO: the regular-file check can only follow the open
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+            fd = fsys.open_file(path, os.O_RDONLY | fsys.O_NONBLOCK | fsys.O_CLOEXEC)
             with os.fdopen(fd, "rb") as f:
                 if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
                     return KeptRun(kept_id, problem="It isn't a file.")
@@ -590,7 +598,7 @@ def _existing_folder(path: Path) -> bool:
         info = os.lstat(path)
     except FileNotFoundError:
         return False
-    if not stat.S_ISDIR(info.st_mode):
+    if not _a_real_folder(info):
         raise StoreProblem(f"{path} isn't a folder (it may be a link), so the kept runs in it are left alone.")
     return True
 

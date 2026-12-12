@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
+from .. import fsys
 from ..gam.commands import GAMCommands
 from ..paths import app_data_dir
 from .logs import EARLIEST_YEAR, LATEST_YEAR, TABLE_HEADER
@@ -236,42 +237,75 @@ def _must_be_time(text: Any) -> datetime:
 # --- files, by descriptor --------------------------------------------------------------------------------------------------
 
 
-def _private_dir(path: Path) -> int:
+def _make_private(folder: fsys.Dir, mode: int) -> None:
+    """chmod of a held folder; a Windows folder (a path) has no mode bits to set."""
+    if isinstance(folder, int):
+        fsys.make_private(folder, mode)
+
+
+def _mkdir_in(parent: fsys.Dir, name: str, mode: int) -> None:
+    if isinstance(parent, int):
+        os.mkdir(name, mode, dir_fd=parent)
+    else:
+        os.mkdir(parent.join(name), mode)
+
+
+def _rmdir_in(parent: fsys.Dir, name: str) -> None:
+    if isinstance(parent, int):
+        os.rmdir(name, dir_fd=parent)
+    else:
+        os.rmdir(parent.join(name))
+
+
+def _open_sub(parent: fsys.Dir, name: str) -> fsys.Dir:
+    """The folder ``name`` in ``parent``, held, refusing a link. fsys opens files in a folder, not folders."""
+    if isinstance(parent, int):
+        return os.open(name, os.O_RDONLY | fsys.O_DIRECTORY | fsys.O_NOFOLLOW | fsys.O_CLOEXEC, dir_fd=parent)
+    return fsys.open_dir(parent.join(name))
+
+
+def _fsync_dir(folder: fsys.Dir) -> None:
+    """fsync of a held folder. Windows can't open a folder to sync it; its renames are the file system's to keep."""
+    if isinstance(folder, int):
+        os.fsync(folder)
+
+
+def _private_dir(path: Path) -> fsys.Dir:
     """``path``, made if new and `0700`, as an open descriptor: never through a link, and held, so a swap after this reaches nothing. The caller closes it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.mkdir(path, 0o700)
     except FileExistsError:
         pass
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    fd = fsys.open_dir(path)
     try:
-        os.fchmod(fd, 0o700)
+        _make_private(fd, 0o700)
     except OSError:
-        os.close(fd)
+        fsys.close_dir(fd)
         raise
     return fd
 
 
-def _sub_dir(parent: int, name: str, make: bool = True) -> int:
+def _sub_dir(parent: fsys.Dir, name: str, make: bool = True) -> fsys.Dir:
     """The folder ``name`` in ``parent``, `0700`, never through a link. The caller closes it."""
     if make:
         try:
-            os.mkdir(name, 0o700, dir_fd=parent)
+            _mkdir_in(parent, name, 0o700)
         except FileExistsError:
             pass
-    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+    fd = _open_sub(parent, name)
     if make:
         try:
-            os.fchmod(fd, 0o700)
+            _make_private(fd, 0o700)
         except OSError:
-            os.close(fd)
+            fsys.close_dir(fd)
             raise
     return fd
 
 
-def _read_at(folder: int, name: str, cap: int = FILE_CAP) -> bytes:
+def _read_at(folder: fsys.Dir, name: str, cap: int = FILE_CAP) -> bytes:
     """A regular file in the held ``folder``, at most ``cap`` bytes, not following a link, and not hanging on a FIFO."""
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=folder)
+    fd = fsys.open_in(folder, name, os.O_RDONLY | fsys.O_NONBLOCK | fsys.O_CLOEXEC)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
@@ -287,41 +321,41 @@ def _read_at(folder: int, name: str, cap: int = FILE_CAP) -> bytes:
             chunks.append(chunk)
         return b"".join(chunks)
     finally:
-        os.close(fd)
+        fsys.close_dir(fd)
 
 
-def _write_new(folder: int, name: str, data: bytes) -> None:
+def _write_new(folder: fsys.Dir, name: str, data: bytes) -> None:
     """A new file in the held ``folder``, `0600`, never over anything and never through a link."""
-    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=folder)
+    fd = fsys.open_in(folder, name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | fsys.O_CLOEXEC, 0o600)
     try:
-        os.fchmod(fd, 0o600)
+        fsys.make_private(fd, 0o600)
         view = memoryview(data)
         while view:
             view = view[os.write(fd, view):]
         os.fsync(fd)
     finally:
-        os.close(fd)
+        fsys.close_dir(fd)
 
 
-def _write_atomic(folder: int, name: str, data: bytes) -> None:
+def _write_atomic(folder: fsys.Dir, name: str, data: bytes) -> None:
     """The whole of ``name`` in the held ``folder``, or nothing changed."""
     temp = f".{name}.{secrets.token_hex(6)}"
     try:
         _write_new(folder, temp, data)
-        os.rename(temp, name, src_dir_fd=folder, dst_dir_fd=folder)
+        fsys.replace_in(folder, temp, name)     # os.rename on POSIX; Windows' rename won't replace
     except BaseException:
         try:
-            os.unlink(temp, dir_fd=folder)
+            fsys.unlink_in(folder, temp)
         except OSError:
             pass
         raise
     _sync_folder(folder)
 
 
-def _sync_folder(folder: int) -> None:
+def _sync_folder(folder: fsys.Dir) -> None:
     """A rename made durable, as far as it can be. It has happened by now: saying the write failed would be false, and memory would part from the disk."""
     try:
-        os.fsync(folder)
+        _fsync_dir(folder)
     except OSError as exc:
         logger.warning("couldn't sync a folder after a rename: %s", exc.strerror)
 
@@ -406,13 +440,13 @@ class IncidentStore:
 
     def _load(self) -> None:
         try:
-            root = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            root = fsys.open_dir(self.root)
         except FileNotFoundError:
             return
         except OSError as exc:
             raise Problem(f"Couldn't read the incidents: {exc.strerror}.") from exc
         try:
-            for name in sorted(os.listdir(root)):
+            for name in sorted(fsys.list_in(root)):
                 if not is_id(name):
                     continue
                 try:
@@ -424,17 +458,21 @@ class IncidentStore:
                     if record:
                         self.records.append(record)
                 finally:
-                    os.close(folder)
+                    fsys.close_dir(folder)
         finally:
-            os.close(root)
+            fsys.close_dir(root)
         self.records.sort(key=lambda r: (r.opened, r.id), reverse=True)
         self.records = self.records[:CAP]
 
-    def _read_record(self, folder: int, record_id: str) -> Optional[Record]:
+    def _read_record(self, folder: fsys.Dir, record_id: str) -> Optional[Record]:
         try:
             raw = _read_at(folder, FILE_NAME, RECORD_CAP)
         except FileNotFoundError:      # moved aside before: still named, or the incident and its evidence vanish without a word
-            if any(n.startswith(f"{FILE_NAME}.unreadable-") for n in os.listdir(folder)):
+            try:
+                names = fsys.list_in(folder)
+            except FileNotFoundError:  # Windows holds the folder by name: it went since it was opened, as here
+                return None
+            if any(n.startswith(f"{FILE_NAME}.unreadable-") for n in names):
                 self.unreadable.append(record_id)
             return None
         except (OSError, Problem):
@@ -449,7 +487,7 @@ class IncidentStore:
         if record is None:
             self.unreadable.append(record_id)
             try:    # moved aside, never saved over
-                os.rename(FILE_NAME, f"{FILE_NAME}.unreadable-{secrets.token_hex(4)}", src_dir_fd=folder, dst_dir_fd=folder)
+                fsys.rename_in(folder, FILE_NAME, f"{FILE_NAME}.unreadable-{secrets.token_hex(4)}")
             except OSError as exc:
                 logger.error("couldn't move an unreadable incident aside: %s", exc.strerror)
         return record
@@ -457,7 +495,7 @@ class IncidentStore:
     def remembered_open(self) -> str:
         """The ID of the incident last open, when it's still one kept here."""
         try:
-            root = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            root = fsys.open_dir(self.root)
         except OSError:
             return ""
         try:
@@ -465,7 +503,7 @@ class IncidentStore:
         except (OSError, Problem):
             return ""
         finally:
-            os.close(root)
+            fsys.close_dir(root)
         return record_id if self.get(record_id) else ""
 
     def remember_open(self, record_id: str) -> None:
@@ -475,7 +513,7 @@ class IncidentStore:
             try:
                 _write_atomic(root, OPEN_FILE, record_id.encode("ascii"))
             finally:
-                os.close(root)
+                fsys.close_dir(root)
         except OSError as exc:
             logger.error("couldn't remember the open incident: %s", exc.strerror)
 
@@ -526,28 +564,28 @@ class IncidentStore:
                 try:
                     _write_atomic(folder, FILE_NAME, data)
                 finally:
-                    os.close(folder)
+                    fsys.close_dir(folder)
             finally:
-                os.close(root)
+                fsys.close_dir(root)
         except OSError as exc:
             raise Problem(f"Couldn't save the incident: {exc.strerror}.") from exc
 
     # --- evidence ------------------------------------------------------------------------------------------------------------
 
-    def _evidence(self, record_id: str, make: bool = False) -> Optional[int]:
+    def _evidence(self, record_id: str, make: bool = False) -> Optional[fsys.Dir]:
         """The incident's evidence folder as a descriptor, or None when it has none. The caller closes it."""
         if not is_id(record_id):
             raise Problem("That isn't an incident's ID.")
         try:
-            root = _private_dir(self.root) if make else os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            root = _private_dir(self.root) if make else fsys.open_dir(self.root)
             try:
                 folder = _sub_dir(root, record_id, make=make)
                 try:
                     return _sub_dir(folder, _EVIDENCE, make=make)
                 finally:
-                    os.close(folder)
+                    fsys.close_dir(folder)
             finally:
-                os.close(root)
+                fsys.close_dir(root)
         except FileNotFoundError:
             return None
 
@@ -558,7 +596,7 @@ class IncidentStore:
             evidence = self._evidence(record_id, make=True)
             assert evidence is not None
             try:
-                names = os.listdir(evidence)
+                names = fsys.list_in(evidence)
                 for stale in names:
                     if stale.startswith(_SAVING):       # what a crash left: never evidence
                         self._remove(evidence, stale)
@@ -567,21 +605,21 @@ class IncidentStore:
                 base = "".join(c for c in export.name if c not in "/:\\\n\r\0")[:100].strip() or "Incident logs"
                 base = "Incident logs" if base.startswith(".") else base
                 saving = f"{_SAVING}{secrets.token_hex(6)}"
-                os.mkdir(saving, 0o700, dir_fd=evidence)
+                _mkdir_in(evidence, saving, 0o700)
                 try:
                     folder = _sub_dir(evidence, saving)
                     try:
                         for file_name, data in export.files:
                             _write_new(folder, file_name, data)
-                        os.fsync(folder)
+                        _fsync_dir(folder)
                     finally:
-                        os.close(folder)
+                        fsys.close_dir(folder)
                     for n in range(1, 100):
                         name = base if n == 1 else f"{base} ({n})"
                         try:
-                            os.stat(name, dir_fd=evidence, follow_symlinks=False)
+                            fsys.stat_in(evidence, name)
                         except FileNotFoundError:       # rename would replace an empty folder or fail on a full one: taken is taken, whatever it holds
-                            os.rename(saving, name, src_dir_fd=evidence, dst_dir_fd=evidence)
+                            fsys.rename_in(evidence, saving, name)
                             _sync_folder(evidence)
                             return name
                     raise Problem("Couldn't save the evidence: too many reads of that name.")
@@ -589,7 +627,7 @@ class IncidentStore:
                     self._remove(evidence, saving)
                     raise
             finally:
-                os.close(evidence)
+                fsys.close_dir(evidence)
         except OSError as exc:
             raise Problem(f"Couldn't save the evidence: {exc.strerror}.") from exc
 
@@ -599,30 +637,30 @@ class IncidentStore:
         if evidence is None:
             return []
         try:
-            return sorted(n for n in os.listdir(evidence) if not n.startswith("."))
+            return sorted(n for n in fsys.list_in(evidence) if not n.startswith("."))
         finally:
-            os.close(evidence)
+            fsys.close_dir(evidence)
 
     @staticmethod
-    def _remove(evidence: int, name: str) -> None:
+    def _remove(evidence: fsys.Dir, name: str) -> None:
         """A half-written read of the logs, gone, by descriptors: it's evidence or it isn't."""
         try:
             folder = _sub_dir(evidence, name, make=False)
             try:
-                for file_name in os.listdir(folder):
-                    os.unlink(file_name, dir_fd=folder)
+                for file_name in fsys.list_in(folder):
+                    fsys.unlink_in(folder, file_name)
             finally:
-                os.close(folder)
-            os.rmdir(name, dir_fd=evidence)
+                fsys.close_dir(folder)
+            _rmdir_in(evidence, name)
         except OSError as exc:
             logger.error("couldn't remove a half-saved read of the logs: %s", exc.strerror)
 
-    def _read_saved(self, evidence: int, name: str) -> Export:
+    def _read_saved(self, evidence: fsys.Dir, name: str) -> Export:
         folder = _sub_dir(evidence, name, make=False)
         try:
             files: Dict[str, bytes] = {}
             total = 0
-            for file_name in sorted(os.listdir(folder)):
+            for file_name in sorted(fsys.list_in(folder)):
                 if file_name == _ABOUT or _LOG_FILE.fullmatch(file_name):
                     files[file_name] = _read_at(folder, file_name)
                     total += len(files[file_name])
@@ -630,7 +668,7 @@ class IncidentStore:
                         raise Problem(f"{name} is larger than {EXPORT_CAP >> 30} GB together.")
             return check_export(name, files)
         finally:
-            os.close(folder)
+            fsys.close_dir(folder)
 
     def exports(self, record_id: str) -> Tuple[List[Export], List[str]]:
         """Every read of the logs kept for the incident, oldest first (by name: an export's name is when it was made), and the names of any that couldn't be read."""
@@ -640,21 +678,21 @@ class IncidentStore:
         exports: List[Export] = []
         unreadable: List[str] = []
         try:
-            for name in sorted(n for n in os.listdir(evidence) if not n.startswith("."))[:EXPORTS_CAP]:
+            for name in sorted(n for n in fsys.list_in(evidence) if not n.startswith("."))[:EXPORTS_CAP]:
                 try:
                     exports.append(self._read_saved(evidence, name))
                 except (OSError, Problem):
                     unreadable.append(name)
         finally:
-            os.close(evidence)
+            fsys.close_dir(evidence)
         return exports, unreadable
 
     @staticmethod
-    def _saved_reads(evidence: int) -> List[str]:
+    def _saved_reads(evidence: fsys.Dir) -> List[str]:
         """What's in the evidence folder that counts as a saved read: anything but a stray file. A link stays in, to be refused when it's read: it's evidence left out, never passed over."""
         names: List[str] = []
-        for name in sorted(n for n in os.listdir(evidence) if not n.startswith(".")):
-            if not stat.S_ISREG(os.stat(name, dir_fd=evidence, follow_symlinks=False).st_mode):
+        for name in sorted(n for n in fsys.list_in(evidence) if not n.startswith(".")):
+            if not stat.S_ISREG(fsys.stat_in(evidence, name).st_mode):
                 names.append(name)
         return names[:EXPORTS_CAP]
 
@@ -671,11 +709,11 @@ class IncidentStore:
                     try:
                         found.append((name, _read_at(folder, _ABOUT, ABOUT_CAP).decode("utf-8", "replace")))
                     finally:
-                        os.close(folder)
+                        fsys.close_dir(folder)
                 except (OSError, Problem):
                     found.append((name, ""))
         finally:
-            os.close(evidence)
+            fsys.close_dir(evidence)
         return found
 
     def evidence_files(self, record_id: str) -> Iterator[Tuple[str, bytes, str]]:
@@ -691,16 +729,16 @@ class IncidentStore:
                 except OSError as exc:      # a link included: on macOS O_NOFOLLOW with O_DIRECTORY says not a directory
                     raise Problem(f"Couldn't read the evidence {name}: {exc.strerror}.") from exc
                 try:
-                    for file_name in sorted(n for n in os.listdir(folder) if not n.startswith(".")):
+                    for file_name in sorted(n for n in fsys.list_in(folder) if not n.startswith(".")):
                         try:
                             data = _read_at(folder, file_name)
                         except OSError as exc:
                             raise Problem(f"Couldn't read the evidence {name}/{file_name}: {exc.strerror}.") from exc
                         yield f"{name}/{file_name}", data, hashlib.sha256(data).hexdigest()
                 finally:
-                    os.close(folder)
+                    fsys.close_dir(folder)
         finally:
-            os.close(evidence)
+            fsys.close_dir(evidence)
 
 
 def export_of(about: str, logs: Sequence[Tuple[str, str]], name: str) -> Export:

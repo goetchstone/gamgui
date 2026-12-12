@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
 
+from . import fsys
 from .gam.commands import signature_read_as_file
 from .paths import app_data_dir
 
@@ -67,7 +68,7 @@ class SignatureBackups:
                 pass
         run_id = f"{int(time.time() * 1000):013d}-{secrets.token_hex(4)}"
         path = self.folder / f"{run_id}{_SUFFIX}"
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        fd = fsys.open_file(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         writer = RunWriter(run_id, path, fd, self._open)
         self._open.add(run_id)
         try:
@@ -100,7 +101,7 @@ class SignatureBackups:
     def _read(self, path: Path) -> Run:
         run_id = path.stem
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            fd = fsys.open_file(path, os.O_RDONLY)
             with os.fdopen(fd, "r", encoding="utf-8") as f:
                 lines = f.read().split("\n")
         except OSError as exc:

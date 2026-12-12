@@ -244,7 +244,7 @@ class RunbookStore:
         """The saved roles and welcome emails, or the seed when there's no file. A file that can't be read, or
         isn't a store, is moved aside first (``set_aside``): the seed is never saved over it."""
         try:
-            raw = self.path.read_text()
+            raw = self.path.read_text(encoding="utf-8")
         except FileNotFoundError:
             return self._seed()
         except OSError:

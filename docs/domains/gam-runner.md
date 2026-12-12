@@ -22,6 +22,7 @@ allowlist and the frozen-app binary lock are tripwired in `test_runner.py`
 
 ## Files
 - `gamgui/core/gam/runner.py` — `GAMRunner`; `_exec` is the only `create_subprocess_exec`. Locates
+  On Windows (experimental) GAM is `resources/gam7/gam.exe` and only an `.exe` is run (a `.bat` goes through `cmd.exe`, which re-parses arguments). gam gets its own process group and no console window, and a stop runs `taskkill /T` from System32 to end it and its workers. Known gap: if gam itself has already died, `taskkill /T` can't find its workers (POSIX's process group outlives its leader); a Windows Job Object would close it. `WINDOWS_ENV` adds the variables a Windows program needs to start.
   the binary, builds the allowlisted env (`ENV_ALLOWLIST`, plus `MOCK_ENV` outside the `.app`),
   enforces timeout, holds `_write_lock`. `strip_cfgdir_noise` scrubs GAM's per-call config banner.
 - `gamgui/core/gam/errors.py` — `GAMError` (`kind` + per-line `kinds`), `GAMErrorKind`,

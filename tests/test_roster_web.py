@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from gamgui.core import roster
+from gamgui.core import fsys, roster
 from gamgui.core.audit import AuditLog
 from gamgui.core.connectors.gam_connector import GAMConnector
 from gamgui.core.gam.runner import GAMRunner
@@ -65,7 +65,9 @@ def test_a_good_export_is_read_kept_and_audited_without_gam(client, gam_calls):
     assert "Read: export.zip" in r.text and "None. Every class, person and enrolment read cleanly." in r.text
     assert "Purge it now" in r.text
     path = _store(client).path(DOMAIN)
-    assert path.exists() and stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert path.exists()
+    if not fsys.windows():                                            # Windows has no mode bits to check
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
     assert ("roster_import", True) in _audited(client)
     assert not gam_calls()
 

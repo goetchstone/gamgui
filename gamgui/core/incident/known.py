@@ -9,13 +9,13 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
-import os
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, TypeVar
 
+from .. import fsys
 from ..gam.commands import MessageId, is_one_address
 from .store import Problem, _private_dir, _read_at, _when, _write_atomic, default_root, is_time
 
@@ -69,12 +69,12 @@ def _load(root: Path, name: str, parse: Callable[[Any], Optional[List[T]]]) -> "
             return kept, ""
         aside = f"{name}.unreadable-{secrets.token_hex(4)}"
         try:
-            os.rename(name, aside, src_dir_fd=folder, dst_dir_fd=folder)
+            fsys.rename_in(folder, name, aside)
         except OSError as exc:
             raise Problem(f"Its file holds something else, and couldn't be moved aside: {exc.strerror}.") from exc
         return [], aside
     finally:
-        os.close(folder)
+        fsys.close_dir(folder)
 
 
 def _save(root: Path, name: str, data: Dict[str, Any]) -> None:
@@ -83,7 +83,7 @@ def _save(root: Path, name: str, data: Dict[str, Any]) -> None:
         try:
             _write_atomic(folder, name, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
         finally:
-            os.close(folder)
+            fsys.close_dir(folder)
     except (OSError, UnicodeError) as exc:
         raise Problem(f"It couldn't be saved: {getattr(exc, 'strerror', None) or exc}.") from exc
 

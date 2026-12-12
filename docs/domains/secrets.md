@@ -8,6 +8,8 @@
 ## Files
 - `gamgui/core/secrets/vault.py` — `SecretsVault` over a pluggable `VaultBackend` (`_KeyringBackend` = macOS Keychain, `InMemoryBackend` = tests). Per-domain items `client_secrets`/`oauth2`/`oauth2service`; in-process sliding TTL cache; domain index. `oauth_admin_email(domain)` returns the connected admin's address — the `email` claim GAM keeps beside the token in `oauth2.txt` (`decoded_id_token`, the key the vendored 7.48.11 build writes; `id_token` when that holds the claims) — lowercased, or "" when it can't be read; the one non-secret claim, parsed in memory, never the token, and an undecoded JWT is not decoded. The signature designer uses it to open "Specific user (test)" on the operator (review F18).
 - `gamgui/core/secrets/ephemeral.py` — `EphemeralConfig` context manager (the `GAMCFGDIR`), plus module-level `wipe_live_configs`, `sweep_stale_configs`, `app_runtime_dir`, and the `_LIVE` registry.
+- `gamgui/core/secrets/dpapi.py` — Windows only (experimental): `DpapiBackend`, each item DPAPI-encrypted to the Windows user in its own file under `%LOCALAPPDATA%\GamGUI\vault`. Credential Manager can't hold `oauth2service.json` (2,560-byte cap). Any program running as that user can decrypt it; there is no per-app prompt like the Keychain's. A blob that won't decrypt is an error, never "no item".
+- `gamgui/core/fsys.py` — the file calls that differ on Windows: the old descriptor calls on macOS/Linux, path-plus-`lstat` (refusing links and junctions) on Windows. `pid_alive` never calls `os.kill(pid, 0)` on Windows, where it ends the process. `pytest --windows-fs` runs the Windows paths on a Mac.
 - `gamgui/core/secrets/__init__.py` — empty.
 
 ## How it works
