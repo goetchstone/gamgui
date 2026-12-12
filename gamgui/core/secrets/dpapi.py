@@ -69,6 +69,8 @@ class DpapiBackend:
                 raise self._error("A stored credential couldn't be opened.") from exc
             try:
                 blob = os.read(fd, _CAP + 1)
+            except OSError as exc:
+                raise self._error("A stored credential couldn't be read.") from exc
             finally:
                 os.close(fd)
         finally:

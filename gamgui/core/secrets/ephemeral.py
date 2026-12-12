@@ -130,7 +130,7 @@ def _remove_tree(path: Path) -> None:
 
     def retry(func, p, _exc) -> None:
         try:
-            if not os.path.islink(p):
+            if not fsys.is_link(os.lstat(p)):     # a symlink or a junction: its target is never touched
                 os.chmod(p, stat.S_IWRITE)
             func(p)
         except OSError:

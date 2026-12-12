@@ -65,6 +65,9 @@ def _is_link(st: os.stat_result) -> bool:
     return bool(attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
 
 
+is_link = _is_link
+
+
 def _lstat_not_link(path: str) -> os.stat_result:
     st = os.lstat(path)
     if _is_link(st):
