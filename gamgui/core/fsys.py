@@ -92,7 +92,7 @@ def dir_stat(d: Dir) -> os.stat_result:
     return os.fstat(d) if isinstance(d, int) else os.stat(d.path)
 
 
-def open_in(d: Dir, name: str, flags: int, mode: int = 0o777) -> int:
+def open_in(d: Dir, name: str, flags: int, mode: int = 0o600) -> int:
     """Open *name* inside *d* without following a link. *flags* must not carry O_NOFOLLOW; it is added."""
     if isinstance(d, int):
         return os.open(name, flags | O_NOFOLLOW, mode, dir_fd=d)
@@ -138,7 +138,7 @@ def unlink_in(d: Dir, name: str) -> None:
         os.unlink(d.join(name))
 
 
-def open_file(path: Union[str, Path], flags: int, mode: int = 0o777) -> int:
+def open_file(path: Union[str, Path], flags: int, mode: int = 0o600) -> int:
     """Open *path* without following a link at its last name."""
     if not windows():
         return os.open(path, flags | O_NOFOLLOW, mode)

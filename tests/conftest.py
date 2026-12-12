@@ -262,6 +262,8 @@ def fifo():
     the watchdog opens the write end, which releases any blocked reader; a test asserting it finished
     well inside that window then fails instead of hanging.
     """
+    if sys.platform == "win32":
+        pytest.skip("Windows has no FIFOs")
     timers = []
 
     def make(path: Path) -> Path:
