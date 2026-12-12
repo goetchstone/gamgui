@@ -71,6 +71,7 @@ def test_an_incident_survives_a_restart(kept, tmp_path):
     assert again.for_domain("EXAMPLE.com") == [record] and again.for_domain("other.example") == []
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no mode bits")
 def test_the_files_are_private(kept, tmp_path):
     record = _new(kept)
     root = tmp_path / "incidents"
