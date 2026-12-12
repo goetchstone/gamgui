@@ -27,7 +27,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tup
 
 from .gam.errors import GAMError, GAMErrorKind
 from .gam.models import GAMUser
-from .paths import app_data_dir
+from .paths import app_data_dir, write_private
 from .signatures import render_signature
 
 logger = logging.getLogger(__name__)
@@ -277,16 +277,7 @@ class RunbookStore:
         return self._seed()
 
     def _save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.chmod(self.path.parent, 0o700)
-        except OSError:
-            pass
-        self.path.write_text(json.dumps(self._data, indent=2))
-        try:
-            os.chmod(self.path, 0o600)
-        except OSError:
-            pass
+        write_private(self.path, json.dumps(self._data, indent=2))
 
     # --- roles ---
     def roles(self) -> List[RoleTemplate]:

@@ -1268,3 +1268,27 @@ def test_a_create_that_raised_says_so_without_pointing_at_details(client, monkey
     assert "Couldn&#39;t create the account. Something went wrong talking to GAM." in r.text
     assert "See details below" not in r.text and "<details" not in r.text
     assert "secret-path" not in r.text and "secret-path" in caplog.text
+
+
+@pytest.mark.parametrize("make, first, second", [
+    (RunbookStore, lambda s: s.set_role("Cashier", ["Count the drawer"]), lambda s: s.set_role("Barista", ["Learn it"])),
+    (SignatureStore, lambda s: s.save("Mine", "<p>New</p>"), lambda s: s.save("Other", "<p>x</p>")),
+], ids=["roles", "signatures"])
+def test_a_save_that_dies_midway_leaves_the_last_one_whole(tmp_path, monkeypatch, make, first, second):
+    # Written in place, a save truncated the file first, so a quit, crash or full disk partway left a cut-off file; the
+    # next load set it aside and the operator's roles or templates were gone from the screen. Now the old file stands.
+    path = tmp_path / "store.json"
+    store = make(path)
+    first(store)                                        # a first save, whole
+    before = path.read_bytes()
+
+    def full_disk(fd):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(os, "fsync", full_disk)
+    with pytest.raises(OSError):
+        second(store)
+    assert path.read_bytes() == before                  # the last save, untouched
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["store.json"]   # no temp file left behind
+    reloaded = make(path)
+    assert reloaded.set_aside is None                   # read back whole, nothing moved aside
+    assert oct(path.stat().st_mode & 0o777) == "0o600"

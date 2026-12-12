@@ -462,10 +462,18 @@ class SetupService:
 
     # --- discovering / inspecting credential directories -------------------------------
     def managed_setup_dir(self) -> Path:
-        """A private dir the 'fresh setup' commands write into, which we then import from."""
+        """A private dir the 'fresh setup' commands write into, which we then import from.
+
+        Refused (RuntimeError) when it, or GamGUI's data folder holding it, is a symlink or not a folder: a link would
+        make whatever it points at, such as ``~/.gam`` (or a ``setup`` folder beside where the data folder points),
+        "ours", so the post-import wipe would delete the operator's own GAM files, and fresh setup would write the
+        plaintext credentials there. Checked without following either, then made private."""
         d = app_runtime_dir().parent / "setup"
         d.mkdir(parents=True, exist_ok=True)
-        os.chmod(d, 0o700)
+        for part in (d.parent, d):
+            if not stat.S_ISDIR(os.lstat(part).st_mode):
+                raise RuntimeError(f"{part} is a link or not a folder; GamGUI won't use the setup folder inside it.")
+        os.chmod(d, 0o700, follow_symlinks=False)
         return d
 
     def candidate_dirs(self) -> List[DirInspection]:

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .gam.models import GAMUser
-from .paths import app_data_dir
+from .paths import app_data_dir, write_private
 
 # Curly ("smart") quotes INSIDE a tag — pasted from Word/Mail/chat, they don't close HTML attributes,
 # so the parser swallows everything after them (including {variables}) into the attribute value.
@@ -236,16 +236,7 @@ class SignatureStore:
         return self._seed()
 
     def _save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.chmod(self.path.parent, 0o700)
-        except OSError:
-            pass
-        self.path.write_text(json.dumps(self._data, indent=2))
-        try:
-            os.chmod(self.path, 0o600)
-        except OSError:
-            pass
+        write_private(self.path, json.dumps(self._data, indent=2))
 
     def names(self) -> List[str]:
         return sorted(self._data["templates"].keys())
