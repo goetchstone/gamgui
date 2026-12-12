@@ -18,7 +18,8 @@ Taking part here is under the [code of conduct](CODE_OF_CONDUCT.md). Questions g
 goes where — and issues use the forms on **New issue**: a bug, a feature request, or *I tried it on a
 real domain* when you've run something against a real domain (two minutes; Classroom reports are the most wanted). A pull request fills in the
 template's checklist, and the `main` rulesets require CI to pass before it merges: `ci-ok` (tests on
-macOS and Linux, lint, accessibility, the GAM compatibility check, the app build, fuzzing), CodeQL,
+macOS and Linux, the Windows tests and build, lint, accessibility, the GAM compatibility check, the app build,
+fuzzing), CodeQL,
 dependency review and the PR rules (below).
 
 ## Rules, and what enforces each
@@ -76,7 +77,8 @@ make run          # launches the app
 
 You do **not** need the GAM binary or any Google credentials to run the tests — the suite drives a
 mock `gam` (`tests/fixtures/mock_gam.sh`) and an in-memory Keychain, so it is fully offline and runs
-in CI on macOS and Linux.
+in CI on macOS and Linux. On Windows the mock can't run (it's a shell script), so CI runs the Windows-specific tests
+there; `pytest --windows-fs` runs the same Windows code paths on a Mac.
 
 To look at a screen without a tenant, `.venv/bin/python scripts/preview_mock.py` serves the app at
 <http://127.0.0.1:8766/?token=t> on the same mock `gam`, an in-memory Keychain and made-up

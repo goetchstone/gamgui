@@ -157,6 +157,12 @@ Accepted and documented rather than fixed; reports that only restate these will 
   any same-user process can read the plaintext files. The wipe keeps that window short; it does not
   close it. The real boundary against same-user code is the Keychain item's access control, which
   asks before any other app reads the credentials at rest.
+- **On Windows (experimental), any program running as you can read the credentials at rest.** They are
+  DPAPI-encrypted to your Windows account (`core/secrets/dpapi.py`), which keeps out other users and a copy of the file
+  on another PC, but Windows has no per-app prompt like the Keychain's. File checks there are also weaker: Windows has
+  no `O_NOFOLLOW` or folder descriptors, so each name is checked for a link or junction and then opened by path
+  (`core/fsys.py`), and something that swaps a link in between those two steps is followed. Both need code already
+  running as you. The Windows zip is unsigned and maintained only by CI.
 - **Previewing a user's current signature can tell a remote host that you looked.** The CSP keeps
   `img-src 'self' https: data:` rather than `'self'` (`gamgui/web/server.py`), and the sandboxed
   `srcdoc` frame that shows a signature read from Gmail (`_sig_current.html`) inherits it. Any
@@ -193,5 +199,7 @@ CPython security release, rebuild `.venv` from the new python.org 3.14.x (`make 
   against the `.sha256` published beside it. A build of your own is signed for your own Mac (a local
   certificate or ad hoc), not notarized. The release script builds only from the tagged version's code,
   entitlements and pins, with GAM fetched afresh against its checksum.
+- The Windows zip is unsigned. Check it against its `.sha256` (`certutil -hashfile <zip> SHA256`).
+- For less damage if a machine is compromised, see [Recommended setup](README.md#recommended-setup).
 - GamGUI is provided **as-is under the MIT License, with no warranty**. You are responsible for what
   you run against your own tenant.
