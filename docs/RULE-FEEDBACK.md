@@ -451,3 +451,17 @@ layer. Moving it (skill → hook → tripwire) is a no-text-change fix.
   each builder), or skill (`add-builder-command`: "model the parser, never `argv == BUILDER()`").
 
 <!-- Add new entries ABOVE this line, newest first. -->
+
+## 2026-12-12 — Invariants 4 and 5 name macOS mechanisms that Windows doesn't have
+- **What happened:** the operator decided to ship an experimental Windows build (PRs #212-#214). Invariant 4 says secrets
+  live in the Keychain; on Windows they are DPAPI-encrypted files (`core/secrets/dpapi.py`), because Credential Manager
+  can't hold `oauth2service.json`. Invariant 5 describes the import bound by descriptors and `O_NOFOLLOW`; Windows has
+  neither, so `core/fsys.py` and `setup.py` check each name with `lstat` and then open it by path. Review of that port
+  found the Windows pin taking the folder's identity in a second step, which a rename could win (fixed in #212).
+- **Invariant in force:** 4 and 5, as written for macOS.
+- **Why it didn't hold:** not a breach; the wording assumes one platform. The intent (secrets encrypted at rest and wiped
+  after each call; the import proved in bounds by identity, never by a path string) carries over, the mechanism doesn't.
+- **Would a rule have caught it?** A platform-neutral wording would: "secrets live in the OS secret store (Keychain;
+  DPAPI on Windows)" and "the bound is identity-based (`st_dev`, `st_ino`), proved by descriptor where the OS has one".
+- **Enforcement home if changed:** text only; `tests/test_fsys.py`, `tests/test_dpapi_vault.py` and `pytest --windows-fs`
+  already hold the Windows side.

@@ -100,11 +100,9 @@ are simply not on the maintainer's list. The reasoning is written down so it can
 the design should keep both *possible*, so a change here should be a decision, never a dead end you
 discover later.
 
-- **Windows / Linux builds.** Not a technical barrier: the core is portable and the test suite
-  already runs on Linux in CI. What is macOS-specific is the *shell* — the WKWebView window, Keychain
-  storage, codesigning, and the `.app` bundle — plus GAM's own per-platform binaries. Nobody has
-  asked for it, so the effort goes elsewhere. The connector/core split is where you would start if
-  that changed.
+- **Linux builds.** Not a technical barrier: the core is portable and the test suite already runs on
+  Linux in CI. Nobody has asked for it. (Windows has an experimental, unsigned build since 2026-12-12:
+  CI builds and tests it, and it needs someone to maintain it on real Windows.)
 - **A free-text `gam …` box.** The tempting escape hatch, and the trade-off is narrower than it
   sounds. *Reads are already open*: 515 grammar-derived read commands run today with no curation at
   all (the handful whose output is a secret or a file — backup codes, browser tokens, and every

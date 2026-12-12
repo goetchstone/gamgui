@@ -49,6 +49,11 @@ Applications. It is signed with a Developer ID and notarized by Apple, for Apple
 later (the bundled GAM's floor). Check the zip against the `.sha256` beside it:
 `shasum -a 256 -c GamGUI-<version>-arm64.zip.sha256`.
 
+**On Windows (experimental):** there's an unsigned `GamGUI-<version>-windows-x86_64.zip` for Windows 10 and 11. Unzip
+it anywhere and run `GamGUI.exe`. Windows will warn that the publisher is unknown (More info, then Run anyway). CI
+builds and tests it on every change, but no one maintains it on a real Windows machine, and credentials there are
+protected less well than on a Mac (see [Security model](#security-model)). Help is welcome.
+
 Or build it from source on your own Mac. It takes a few minutes and Python 3.10+ (macOS ships 3.9:
 `brew install python@3.13` first); no Google credentials are needed to build:
 
@@ -363,6 +368,26 @@ domain and `oauth2.txt` is effectively an admin password, so GamGUI:
    directory whose owning process is gone;
 4. writes refreshed OAuth tokens back to the Keychain.
 
+On Windows there is no Keychain, and Credential Manager can't hold a service-account key, so the credentials are
+encrypted with DPAPI to your Windows account and kept under `%LOCALAPPDATA%\GamGUI\vault`. Another Windows user can't
+read them, but any program running as you can, without a prompt.
+
+### Recommended setup
+
+The standard GAM setup works, and it's what most people run. If you want a stolen laptop or a compromised account to
+cost less:
+
+- **Keep the service-account key on a YubiKey.** GAM can create the key on the device, so it never exists as a file
+  (`gam yubikey resetpiv`, then `gam rotate sakey yubikey ...`). Delete the old key afterwards with
+  `gam delete sakeys`.
+- **Use a dedicated admin account for GAM**, with only the admin roles you need.
+- **Keep the delegated scopes to the ones the setup screen lists**, and delete service-account keys you no longer
+  use (`gam show sakeys` lists them).
+- **Know the kill switch:** delete the service-account key in Google Cloud and revoke GAM's token for the admin
+  account. That cuts off a stolen copy within minutes.
+
+The YubiKey setup hasn't been tried with GamGUI yet; try it on your own domain before relying on it.
+
 Beyond the credentials themselves:
 
 - **The local server is not open to other local processes.** It binds loopback on a random port and
@@ -383,7 +408,8 @@ Beyond the credentials themselves:
 ## Build from source
 
 Requirements: **Python 3.10+** and **macOS** (to run the native window; the test suite itself runs on
-Linux too). No Google credentials are needed to build or test.
+Linux too). No Google credentials are needed to build or test. The experimental Windows zip is built on Windows with
+`python scripts/build_windows.py`; CI's `windows-build` job does this on every change.
 
 ```bash
 git clone <repo-url> && cd gamgui
@@ -518,7 +544,8 @@ build you intend to run against a real domain.
 `pytest` is fully offline (mock gam + in-memory Keychain). CI runs it on Ubuntu and macOS across
 Python 3.10, 3.12, and 3.14 — the macOS 3.14 run under a line-coverage floor (90%, `make cov`) — and
 runs `ruff check` and `mypy` once. It also builds the `.app` from the pinned GAM (ad-hoc signed) and
-smoke-checks the bundle without launching it; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+smoke-checks the bundle without launching it, and on Windows runs the Windows-specific tests and builds the
+experimental zip; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 **Static analysis.** CodeQL runs on every push and PR to `main`, plus weekly, over both the Python
 code and the workflows themselves — configured in-tree so it is reviewable rather than hidden in
