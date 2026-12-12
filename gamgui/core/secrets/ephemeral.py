@@ -117,7 +117,32 @@ def _shred_dir(path: Path) -> None:
         pass
     finally:
         fsys.close_dir(dir_fd)
-    shutil.rmtree(path, ignore_errors=True)
+    _remove_tree(path)
+
+
+def _remove_tree(path: Path) -> None:
+    """rmtree that never raises. On Windows a read-only file can't be deleted, so the read-only bit is cleared (on the
+    file itself, never through a link) and the delete tried again; a credential file left behind there was the failure
+    CI caught. Elsewhere this is the plain ``rmtree(ignore_errors=True)`` it always was."""
+    if not fsys.WINDOWS:
+        shutil.rmtree(path, ignore_errors=True)
+        return
+
+    def retry(func, p, _exc) -> None:
+        try:
+            if not os.path.islink(p):
+                os.chmod(p, stat.S_IWRITE)
+            func(p)
+        except OSError:
+            pass
+
+    try:
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=retry)
+        else:
+            shutil.rmtree(path, onerror=retry)
+    except OSError:
+        pass
 
 
 def wipe_live_configs() -> None:

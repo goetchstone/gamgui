@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from gamgui.core.gam.commands import EXPECTED_GAM_VERSION, GAMCommands
@@ -133,6 +135,7 @@ async def _child_env(vault, tmp_path, monkeypatch, frozen, child, argv):
     return res, dict(kv.split("=", 1) for kv in res.stdout.split("\0") if kv)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="/usr/bin/env stands in for gam; Windows runs only an .exe")
 @pytest.mark.parametrize("frozen", [False, True])
 async def test_gam_inherits_only_the_allowlisted_environment(vault, tmp_path, monkeypatch, frozen):
     # A real child process reports exactly what it received: /usr/bin/env stands in for gam.
@@ -172,7 +175,7 @@ def test_binary_override_is_ignored_in_the_packaged_app(tmp_path, monkeypatch):
     assert locate_gam_binary() == Path("/tmp/evil-gam")  # a source checkout honors it
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
-    assert locate_gam_binary() == tmp_path / "resources" / "gam7" / "gam"
+    assert locate_gam_binary() == tmp_path / "resources" / "gam7" / ("gam.exe" if sys.platform == "win32" else "gam")
 
 
 def test_strip_cfgdir_noise_removes_gam_init_banner():
