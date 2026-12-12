@@ -931,3 +931,21 @@ def test_switch_needs_an_admin_when_oauth2_names_none(ctx):
     assert "super-admin email" in r.text and state.connector is None
     r = client.post("/setup/switch", data={"tenant": "example.org", "admin": "a@example.org"})
     assert state.connector is not None and state.connector.domain == "example.org"   # the typed one, via the mock
+
+
+def test_a_linked_setup_folder_is_refused_and_what_it_points_at_is_never_wiped(ctx):
+    # The setup folder is "ours", so an import from it wipes the plaintext it held. Made and checked by path, a link in
+    # its place made its target ours: importing the operator's own GAM folder then deleted their files.
+    client, base, vault, state = ctx
+    svc = _svc(state)
+    own = base / ".gam"
+    _write_creds(own)
+    setup = svc.managed_setup_dir()
+    setup.rmdir()
+    setup.symlink_to(own)
+    assert svc.import_dir(own, "ex.com") and vault.has_credentials("ex.com")
+    assert (own / "oauth2.txt").exists() and (own / "oauth2service.json").exists()   # imported, not wiped
+    with pytest.raises(RuntimeError):
+        svc.managed_setup_dir()
+    r = client.post("/setup/fresh", data={"domain": "ex.com", "admin": "a@ex.com"})
+    assert r.status_code == 200 and "is a link or not a folder" in r.text

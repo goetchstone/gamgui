@@ -9,7 +9,7 @@
 - `gamgui/core/setup.py` — the whole domain: `SetupService` + the module-level fd/identity helpers.
 - `gamgui/web/routes/setup.py` — the screen: `GET /setup`, `POST /setup/import|fresh|verify|switch`; calls `candidate_dirs`, `import_dir`, `setup_commands`, `dwd_details`, `verify`. `verify` and `switch` share `_verify_and_activate`, the one place the connector changes.
 - `gamgui/core/secrets/vault.py` — `FILENAMES` (logical name → GAM filename) and `_REQUIRED = ("oauth2service", "oauth2")`; `SecretsVault.set/get`.
-- `gamgui/core/secrets/ephemeral.py` — `app_runtime_dir()`; `managed_setup_dir()` is its sibling `.../setup` (`0700`).
+- `gamgui/core/secrets/ephemeral.py` — `app_runtime_dir()`; `managed_setup_dir()` is its sibling `.../setup` (`0700`), checked with `lstat` and refused (RuntimeError) when it is a link or not a folder: a link made its target "ours", so importing the operator's own GAM folder wiped it (failure-log 2026-12-12).
 - `tests/test_setup.py`, `tests/test_setup_web.py` — see below.
 
 ## How it works
