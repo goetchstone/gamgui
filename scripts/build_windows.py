@@ -29,7 +29,7 @@ def run(*cmd: str) -> None:
 def main() -> int:
     if sys.platform != "win32":
         raise SystemExit("build_windows.py builds on Windows; on macOS use scripts/build_app.sh")
-    version = re.search(r'^__version__ = "([^"]+)"', (ROOT / "gamgui" / "__init__.py").read_text(), re.M)[1]
+    version = re.search(r'^__version__ = "([^"]+)"', (ROOT / "gamgui" / "__init__.py").read_text(encoding="utf-8"), re.M)[1]
     run(sys.executable, "scripts/fetch_gam_windows.py")
     shutil.rmtree(VENV, ignore_errors=True)
     run(sys.executable, "-m", "venv", str(VENV))
@@ -48,7 +48,7 @@ def main() -> int:
             if f.is_file():
                 z.write(f, Path("GamGUI") / f.relative_to(folder))
     digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
-    Path(f"{zip_path}.sha256").write_text(f"{digest}  {zip_path.name}\n")
+    Path(f"{zip_path}.sha256").write_text(f"{digest}  {zip_path.name}\n", encoding="utf-8")
     print(f"==> {zip_path.name}\n{digest}")
     return 0
 

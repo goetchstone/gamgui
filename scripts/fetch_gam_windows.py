@@ -25,14 +25,14 @@ KEEP = ("command_catalog.json", "LICENSE")       # tracked files the vendored fo
 
 
 def tag() -> str:
-    m = re.search(r'^TAG="(v[0-9.]+)"', (ROOT / "scripts" / "fetch_gam.sh").read_text(), re.MULTILINE)
+    m = re.search(r'^TAG="(v[0-9.]+)"', (ROOT / "scripts" / "fetch_gam.sh").read_text(encoding="utf-8"), re.MULTILINE)
     if not m:
         raise SystemExit("no TAG in scripts/fetch_gam.sh")
     return m.group(1)
 
 
 def pinned(asset: str) -> str:
-    for line in (ROOT / "scripts" / "gam_checksums.txt").read_text().splitlines():
+    for line in (ROOT / "scripts" / "gam_checksums.txt").read_text(encoding="utf-8").splitlines():
         parts = line.split()
         if len(parts) == 2 and not line.startswith("#") and parts[1] == asset:
             return parts[0]
@@ -70,8 +70,8 @@ def main() -> int:
         shutil.copytree(gam_dir, DEST)
         for name, data in kept.items():
             (DEST / name).write_bytes(data)
-        (DEST / "VERSION").write_text(version + "\n")
-        (DEST / "SHA256").write_text(f"{got}  {asset}\n")
+        (DEST / "VERSION").write_text(version + "\n", encoding="utf-8")
+        (DEST / "SHA256").write_text(f"{got}  {asset}\n", encoding="utf-8")
     print(f"==> vendored GAM {version} for Windows")
     return 0
 
