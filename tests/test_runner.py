@@ -253,3 +253,25 @@ def test_strip_cfgdir_noise_keeps_unrelated_output():
 
     out = "primaryEmail\na@e.com\nb@e.com"
     assert strip_cfgdir_noise(out, Path("/var/run/gamcfg-xyz")) == out  # untouched when dir not present
+
+
+def test_on_windows_gam_also_gets_what_a_windows_program_needs_to_start_and_nothing_else(vault, tmp_path, monkeypatch):
+    from gamgui.core.gam import runner as runner_mod
+
+    monkeypatch.setattr(runner_mod, "WINDOWS", True)
+    for name in ("SYSTEMROOT", "TEMP", "LOCALAPPDATA", "PYTHONPATH", "_MEIPASS2"):
+        monkeypatch.setenv(name, "x")
+    env = GAMRunner(vault=vault, gam_binary=tmp_path / "gam.exe")._build_env(tmp_path)
+    assert {"SYSTEMROOT", "TEMP", "LOCALAPPDATA"} <= set(env)
+    assert "PYTHONPATH" not in env and "_MEIPASS2" not in env          # still nothing that could steer gam
+
+
+def test_on_windows_only_an_exe_is_run(vault, tmp_path, monkeypatch):
+    from gamgui.core.gam import runner as runner_mod
+
+    monkeypatch.setattr(runner_mod, "WINDOWS", True)
+    for name in ("gam.bat", "gam.cmd", "gam"):
+        fake = tmp_path / name
+        fake.write_text("x")
+        with pytest.raises(RuntimeError, match="must be an .exe"):
+            GAMRunner(vault=vault, gam_binary=fake)._require_binary()

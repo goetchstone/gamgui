@@ -74,6 +74,9 @@ async def _stop(proc: asyncio.subprocess.Process) -> None:
     gam's pipes, the runner then waited them out: a "timed out" run went on to its end (failure-log 2026-11-28). gam
     runs in a session of its own (``_exec``), so its process group is gam and everything under it."""
     if WINDOWS:
+        # Synchronous, like killpg: the kill is out before a cancellation can interrupt. taskkill /T finds the workers
+        # through gam, so gam must still be alive for it; one that already died leaves its workers to the wipe (a Job
+        # Object would close that, docs/domains/gam-runner.md).
         _kill_tree_windows(proc.pid)
     else:
         try:
