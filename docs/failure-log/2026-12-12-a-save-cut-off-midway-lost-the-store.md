@@ -13,9 +13,11 @@
   process that can plant the link can also read and delete those files, so it crossed no boundary in SECURITY.md, but
   the wipe deleting files the operator kept is the class invariant 5's history warns about.
 - **Fix:** `paths.write_private` writes a `0600` temp file in the same folder, syncs it and renames it over the store;
-  both stores save through it. `managed_setup_dir` checks the folder without following it (`lstat`) and refuses a link
-  or a non-folder (RuntimeError, which every caller treats as "no folder of ours": nothing offered, nothing wiped);
-  the fresh-setup screen says so instead of a 500.
+  both stores save through it (a store file that is itself a link is now replaced by a plain file, not written
+  through). `managed_setup_dir` checks the folder and GamGUI's data folder holding it without following either
+  (`lstat`; review found the parent case by running it) and refuses a link or a non-folder (RuntimeError, which
+  every caller treats as "no folder of ours": nothing offered, nothing wiped); the fresh-setup screen says so in
+  fixed words instead of a 500.
 - **Prevention:** `test_a_save_that_dies_midway_leaves_the_last_one_whole` (tests/test_onboarding.py, both stores) and
-  `test_a_linked_setup_folder_is_refused_and_what_it_points_at_is_never_wiped` (tests/test_setup_web.py); each fails
-  on the old code.
+  `test_a_linked_setup_folder_is_refused_and_what_it_points_at_is_never_wiped` and
+  `test_a_linked_data_folder_makes_no_setup_folder_ours` (tests/test_setup_web.py); each fails on the old code.

@@ -32,8 +32,8 @@ logger = logging.getLogger(__name__)
 _UNREADABLE_FOLDER = "That folder could not be read — check the path and try again."
 _REFUSED_FOLDER = ("macOS refused access to that folder. Check its permissions, or the app's Files and Folders "
                    "access in System Settings, then try again.")
-_SETUP_FOLDER_REFUSED = ("GamGUI's setup folder (Library/Application Support/GamGUI/setup) is a link or not a folder, "
-                         "so it isn't used. Remove it and GamGUI makes a new one.")
+_SETUP_FOLDER_REFUSED = ("GamGUI's setup folder (Library/Application Support/GamGUI/setup) can't be used: it, or the "
+                         "GamGUI folder holding it, is a link or not a folder, or it couldn't be made there.")
 
 router = APIRouter(prefix="/setup")
 

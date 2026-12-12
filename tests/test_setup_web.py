@@ -949,3 +949,21 @@ def test_a_linked_setup_folder_is_refused_and_what_it_points_at_is_never_wiped(c
         svc.managed_setup_dir()
     r = client.post("/setup/fresh", data={"domain": "ex.com", "admin": "a@ex.com"})
     assert r.status_code == 200 and "is a link or not a folder" in r.text
+
+
+def test_a_linked_data_folder_makes_no_setup_folder_ours(ctx):
+    # One level up: GamGUI's data folder linked elsewhere made a `setup` folder there ours, so importing the operator's
+    # credentials kept in it wiped them (found in review, proved by running it).
+    _, base, vault, state = ctx
+    svc = _svc(state)
+    data = svc.managed_setup_dir().parent
+    elsewhere = base / "work"
+    _write_creds(elsewhere / "setup")
+    for child in sorted(data.rglob("*"), reverse=True):
+        child.rmdir() if child.is_dir() else child.unlink()
+    data.rmdir()
+    data.symlink_to(elsewhere)
+    assert svc.import_dir(elsewhere / "setup", "ex.com") and vault.has_credentials("ex.com")
+    assert (elsewhere / "setup" / "oauth2.txt").exists()                     # imported, not wiped
+    with pytest.raises(RuntimeError):
+        svc.managed_setup_dir()
