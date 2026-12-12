@@ -16,6 +16,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from random import Random
 
+import sys
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -69,6 +71,7 @@ def test_an_incident_survives_a_restart(kept, tmp_path):
     assert again.for_domain("EXAMPLE.com") == [record] and again.for_domain("other.example") == []
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no mode bits")
 def test_the_files_are_private(kept, tmp_path):
     record = _new(kept)
     root = tmp_path / "incidents"
@@ -181,6 +184,7 @@ def test_a_save_never_writes_through_a_linked_folder(kept, tmp_path):
     assert list((tmp_path / "attack").iterdir()) == []
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no FIFOs")
 def test_a_fifo_in_the_evidence_doesn_t_hang_the_read(kept, tmp_path):
     record = _new(kept)
     name = kept.keep(_export(rows=[ROW]), record.id)

@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import os
 import signal
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +32,11 @@ ENV_ALLOWLIST = frozenset({
     "PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "USER",
     "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy",
 })
+# Windows also needs these to start a Python program at all (SYSTEMROOT for sockets and crypto, the profile
+# folders for GAM's own paths). Windows names are case-insensitive; os.environ gives them upper case.
+WINDOWS_ENV = frozenset({"SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA",
+                         "USERNAME", "PATHEXT"})
+WINDOWS = sys.platform == "win32"
 # Read only by tests/fixtures/mock_gam.sh (real GAM ignores them), so passed only in a source checkout.
 MOCK_ENV = frozenset({"GAM_MOCK_FIXTURES", "GAM_MOCK_REFRESH", "GAM_MOCK_ARGV_LOG", "GAM_MOCK_STATE"})
 
@@ -67,10 +73,16 @@ async def _stop(proc: asyncio.subprocess.Process) -> None:
     alone left them running with their tokens in memory while EphemeralConfig wiped the directory, and since they hold
     gam's pipes, the runner then waited them out: a "timed out" run went on to its end (failure-log 2026-11-28). gam
     runs in a session of its own (``_exec``), so its process group is gam and everything under it."""
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass  # the group is gone: gam and its workers exited between the check and the signal
+    if WINDOWS:
+        # Synchronous, like killpg: the kill is out before a cancellation can interrupt. taskkill /T finds the workers
+        # through gam, so gam must still be alive for it; one that already died leaves its workers to the wipe (a Job
+        # Object would close that, docs/domains/gam-runner.md).
+        _kill_tree_windows(proc.pid)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass  # the group is gone: gam and its workers exited between the check and the signal
     if proc.returncode is None:
         try:
             proc.kill()
@@ -90,6 +102,26 @@ class RunResult:
     returncode: int
 
 
+def _kill_tree_windows(pid: int) -> None:
+    """Windows has no process groups to signal: taskkill /T ends gam and every worker it started. Named by its full
+    path in System32, never looked up on PATH."""
+    taskkill = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "taskkill.exe"
+    try:
+        subprocess.run([str(taskkill), "/F", "/T", "/PID", str(pid)], capture_output=True, timeout=30,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        pass  # proc.kill() below still ends gam itself
+
+
+def _session() -> dict:
+    """gam and every worker it starts are one unit that _stop can end whole. POSIX: a session of its own, so one
+    process group. Windows: a process group of its own (taskkill /T follows the tree) and no console window."""
+    if WINDOWS:
+        return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                | getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+    return {"start_new_session": True}
+
+
 def locate_gam_binary() -> Path:
     """Resolve the bundled ``gam`` executable.
 
@@ -100,12 +132,13 @@ def locate_gam_binary() -> Path:
     if override and not _frozen():
         return Path(override)
 
+    name = "gam.exe" if WINDOWS else "gam"   # GAM for Windows is a folder: gam.exe and the libraries beside it
     meipass = getattr(sys, "_MEIPASS", None)
-    if meipass:  # frozen .app
-        return Path(meipass) / "resources" / "gam7" / "gam"
+    if meipass:  # frozen app
+        return Path(meipass) / "resources" / "gam7" / name
 
     # Source tree: gamgui/core/gam/runner.py -> gamgui/resources/gam7/gam
-    return Path(__file__).resolve().parents[2] / "resources" / "gam7" / "gam"
+    return Path(__file__).resolve().parents[2] / "resources" / "gam7" / name
 
 
 class GAMRunner:
@@ -131,9 +164,15 @@ class GAMRunner:
             raise RuntimeError(
                 f"GAM binary not found at {self.gam_binary}. Run scripts/fetch_gam.sh to vendor it."
             )
+        # Windows runs a .bat or .cmd through cmd.exe, which re-parses the arguments, so an operator's value could
+        # become a second command (invariant 1). Only a real program is run there.
+        if WINDOWS and self.gam_binary.suffix.lower() != ".exe":
+            raise RuntimeError(f"GAM must be an .exe on Windows, not {self.gam_binary.name}.")
 
     def _build_env(self, cfgdir: Path) -> dict:
         passthrough = ENV_ALLOWLIST if _frozen() else ENV_ALLOWLIST | MOCK_ENV
+        if WINDOWS:
+            passthrough = passthrough | WINDOWS_ENV
         env = {k: v for k, v in os.environ.items() if k in passthrough}
         env["GAMCFGDIR"] = str(cfgdir)
         # Keep GAM quiet/non-interactive where possible.
@@ -151,7 +190,7 @@ class GAMRunner:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env=self._build_env(cfgdir),
-            start_new_session=True,   # gam and every worker it forks share one process group, which _stop kills whole
+            **_session(),   # gam and every worker it starts are one unit, which _stop kills whole
         )
         try:
             out, err = await asyncio.wait_for(proc.communicate(None if stdin is None else stdin.encode("utf-8")),

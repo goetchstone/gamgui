@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from gamgui.core import fsys
 from gamgui.core.secrets import ephemeral
 from gamgui.core.secrets.ephemeral import (
     _LIVE,
@@ -21,6 +22,8 @@ from gamgui.core.secrets.ephemeral import (
 from gamgui.core.secrets.vault import FILENAMES, InMemoryBackend, SecretsVault
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+_IS_ROOT = getattr(os, "geteuid", lambda: -1)() == 0      # os.geteuid doesn't exist on Windows
 
 
 def _dead_pid() -> int:
@@ -45,11 +48,13 @@ def _backdate(d: Path, seconds: float) -> None:
 
 def test_materialize_writes_files_with_restrictive_perms(vault, domain, tmp_path):
     with EphemeralConfig(vault, domain, base_dir=tmp_path) as cfgdir:
-        assert (os.stat(cfgdir).st_mode & 0o777) == 0o700
+        if not fsys.windows():                     # Windows has no mode bits; the profile folder is private
+            assert (os.stat(cfgdir).st_mode & 0o777) == 0o700
         for fname in FILENAMES.values():
             f = cfgdir / fname
             assert f.exists(), f"{fname} not materialized"
-            assert (os.stat(f).st_mode & 0o777) == 0o600
+            if not fsys.windows():
+                assert (os.stat(f).st_mode & 0o777) == 0o600
         saved = cfgdir
     # dir wiped after the block
     assert not saved.exists()
@@ -59,7 +64,8 @@ def test_owner_pid_marker_is_written_and_does_not_disturb_the_lifecycle(vault, d
     with EphemeralConfig(vault, domain, base_dir=tmp_path) as cfgdir:
         marker = cfgdir / _PID_FILENAME
         assert marker.read_text(encoding="utf-8") == str(os.getpid())
-        assert (os.stat(marker).st_mode & 0o777) == 0o600
+        if not fsys.windows():                     # Windows has no mode bits
+            assert (os.stat(marker).st_mode & 0o777) == 0o600
         assert os.path.realpath(cfgdir) in _LIVE
         saved = cfgdir
     assert not saved.exists()
@@ -283,7 +289,7 @@ def test_dir_wiped_even_on_exception(vault, domain, tmp_path):
 
 # --- error paths: a cleanup step that fails must never stop the rest of the wipe ---------------------
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root can open a read-only file for writing")
+@pytest.mark.skipif(_IS_ROOT, reason="root can open a read-only file for writing")
 def test_shred_dir_still_removes_a_file_it_cannot_overwrite(tmp_path):
     d = _make_cfgdir(tmp_path, "gamcfg-ro")
     secret = d / FILENAMES["oauth2"]
@@ -308,29 +314,30 @@ def test_zeroing_a_huge_sparse_file_is_bounded_in_memory_and_disk(tmp_path):
     with open(big, "wb") as fh:
         fh.write(b"secret")                         # a head that must still be overwritten
         fh.truncate(_PLANTED)
-    dir_fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY)
+    dir_fd = fsys.open_dir(d)
     tracemalloc.start()
     try:
         ephemeral._zero_file(dir_fd, "planted")
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
-        os.close(dir_fd)
+        fsys.close_dir(dir_fd)
     assert peak < 1 << 20, peak                     # not the file's size
     with open(big, "rb") as fh:
         assert fh.read(6) == b"\0" * 6              # the head was overwritten
-    assert os.stat(big).st_blocks * 512 < 8 << 20   # and the disk was not filled with its zeros
+    if hasattr(os.stat(big), "st_blocks"):          # Windows reports no block count
+        assert os.stat(big).st_blocks * 512 < 8 << 20   # and the disk was not filled with its zeros
 
 
 def test_zeroing_covers_a_file_across_several_chunks(tmp_path):
     d = _make_cfgdir(tmp_path, "gamcfg-chunks")
     f = d / FILENAMES["oauth2service"]
     f.write_bytes(b"k" * (ephemeral._ZERO_CHUNK * 3 + 17))    # not a whole number of chunks
-    dir_fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY)
+    dir_fd = fsys.open_dir(d)
     try:
         ephemeral._zero_file(dir_fd, f.name)
     finally:
-        os.close(dir_fd)
+        fsys.close_dir(dir_fd)
     assert f.read_bytes() == b"\0" * (ephemeral._ZERO_CHUNK * 3 + 17)   # every byte, not one past
 
 
@@ -421,7 +428,8 @@ def test_wipe_live_configs_survives_having_no_stderr(vault, domain, tmp_path, mo
     real(cfgdir)
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root removes entries from a read-only dir")
+@pytest.mark.skipif(_IS_ROOT, reason="root removes entries from a read-only dir")
+@pytest.mark.skipif(fsys.windows(), reason="a 0o500 folder still lets Windows delete its files")
 def test_atexit_wipe_reports_a_dir_it_could_not_remove(tmp_path):
     """The shred swallows a failed removal; at exit the operator must still learn plaintext was left."""
     script = textwrap.dedent(
@@ -521,6 +529,7 @@ def test_sweep_does_not_follow_a_symlinked_pid_marker(tmp_path):
     assert not d.exists() and elsewhere.read_text(encoding="utf-8") == str(os.getpid())
 
 
+@pytest.mark.skipif(fsys.windows(), reason="Windows has no FIFOs")
 @pytest.mark.timeout(10)    # a regression blocks in open(); the signal timeout turns that into a fail
 def test_sweep_is_not_blocked_by_a_fifo_pid_marker(tmp_path):
     d = _make_cfgdir(tmp_path, "gamcfg-fifo-marker")

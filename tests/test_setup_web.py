@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import pwd
 import time
 import unicodedata
 from pathlib import Path
@@ -443,6 +442,7 @@ def test_gamcfgdir_of_users_is_skipped_because_home_sits_under_it(ctx, monkeypat
     # The same rule against the real thing: on a stock Mac $HOME is /Users/<me>, so /Users is an
     # ancestor of home and must not become a root — that is another operator's home.
     _, _, _, state = ctx
+    pwd = pytest.importorskip("pwd")          # POSIX only
     real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
     if Path("/Users") not in real_home.parents:
         pytest.skip("this account's home does not live under /Users")

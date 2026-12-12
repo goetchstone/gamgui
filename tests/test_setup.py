@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from gamgui.core import fsys
 from gamgui.core import setup as setup_mod
 from gamgui.core.gam.commands import EXPECTED_GAM_VERSION
 from gamgui.core.gam.runner import GAMRunner
@@ -208,6 +209,41 @@ def test_a_swap_between_the_bounds_check_and_the_read_lands_nothing(
         assert (outside / fname).read_text() == "OUT-OF-BOUNDS"
 
 
+def test_windows_a_folder_renamed_in_after_the_walk_is_not_the_one_pinned(tmp_path, monkeypatch, tmp_path_factory):
+    # Windows holds the folder by name. The pin once took the folder's identity in a second lstat after the bounds walk,
+    # so a plain rename in between (no link to refuse) pinned the stranger and every later check passed (found in review).
+    monkeypatch.setattr(fsys, "_emulate", True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("GAMCFGDIR", raising=False)
+    cfg = tmp_path / "cfg"
+    cfg.mkdir()
+    _write_config(cfg)
+    stranger = _outside_dir(tmp_path_factory, "STRANGER")
+    real = setup_mod._path_within_roots
+
+    def walk_then_swap(path, root_ids):
+        ident = real(path, root_ids)
+        cfg.rename(tmp_path / "cfg-real")
+        stranger.rename(cfg)                    # a real folder, not a link, takes the proved name
+        return ident
+
+    monkeypatch.setattr(setup_mod, "_path_within_roots", walk_then_swap)
+    vault = SecretsVault(InMemoryBackend())
+    try:
+        _svc(vault, tmp_path).import_dir(cfg, "ex.com")
+    except ValueError:
+        pass                                    # refusing outright is fine; reading the stranger is not
+    for name in FILENAMES:
+        assert "STRANGER" not in (vault.get("ex.com", name) or "")
+    for fname in FILENAMES.values():
+        assert (cfg / fname).read_text() == "STRANGER"      # never read into the vault, never wiped
+
+
+_NO_DESCRIPTOR_PIN = pytest.mark.skipif(
+    fsys.windows(), reason="Windows holds a folder by path, not descriptor; see the _windows_ test below")
+
+
+@_NO_DESCRIPTOR_PIN
 def test_a_swap_after_the_pin_cannot_redirect_the_read(tmp_path, monkeypatch, tmp_path_factory):
     # Same swap, one instant later. A descriptor names an inode, so the reads still come from the
     # directory that was proven in bounds — the attacker's rename simply has nothing left to bite on.
@@ -255,6 +291,7 @@ def test_a_symlinked_credential_file_is_not_followed_even_in_bounds(tmp_path, bo
     assert "oauth2service" in imported                       # the ordinary files still import
 
 
+@_NO_DESCRIPTOR_PIN
 def test_the_wipe_never_destroys_a_file_it_did_not_import(tmp_path, monkeypatch, tmp_path_factory):
     # The destructive half of the same race: swapping our managed staging dir for a symlink to
     # somebody else's directory made GamGUI zero and unlink files there — files it had never imported,
@@ -284,6 +321,35 @@ def test_the_wipe_never_destroys_a_file_it_did_not_import(tmp_path, monkeypatch,
         assert (theirs / fname).read_text() == "NOT OURS"    # …or zeroed
     for fname in FILENAMES.values():                         # our own staged files are what went
         assert not (tmp_path / "staging-real" / fname).exists()
+
+
+@pytest.mark.skipif(not fsys.windows(), reason="the path-held folder exists only in Windows mode")
+def test_windows_a_swap_after_the_pin_reads_and_wipes_nothing_of_theirs(
+    tmp_path, monkeypatch, tmp_path_factory
+):
+    # Windows can't pin by descriptor, so a swap after the pin can't be made harmless the macOS way.
+    # What it can do: notice the folder's name no longer leads to the folder it proved, and refuse.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("GAMCFGDIR", raising=False)
+    cfg = tmp_path / "cfg"
+    cfg.mkdir()
+    _write_config(cfg)
+    outside = _outside_dir(tmp_path_factory, "OUT-OF-BOUNDS")
+
+    def win_the_race() -> None:
+        cfg.rename(tmp_path / "cfg-real")
+        cfg.symlink_to(outside, target_is_directory=True)
+
+    _after_the_pin(monkeypatch, win_the_race)
+    vault = SecretsVault(InMemoryBackend())
+    svc = _svc(vault, tmp_path)
+    monkeypatch.setattr(svc, "_is_managed", lambda p, dir_fd=None: True)   # so the wipe pass runs
+    assert svc.import_dir(cfg, "ex.com") == []
+    for name in FILENAMES:
+        assert vault.get("ex.com", name) is None
+    for fname in FILENAMES.values():
+        assert (outside / fname).read_text() == "OUT-OF-BOUNDS"       # not read in, not zeroed
+        assert (tmp_path / "cfg-real" / fname).exists()
 
 
 def test_the_wipe_only_touches_the_inodes_it_imported(tmp_path, monkeypatch, bounded_home):

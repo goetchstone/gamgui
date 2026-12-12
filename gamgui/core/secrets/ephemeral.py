@@ -32,6 +32,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Optional, Type
 
+from .. import fsys
 from ..paths import app_data_dir
 from .vault import FILENAMES, SecretsVault
 
@@ -43,7 +44,7 @@ _PID_FILENAME = ".gamgui.pid"
 
 # How long a live-looking owner PID may protect a dir from the sweep. PIDs are recycled — and
 # restart from low numbers after a reboot — so an orphan's number is eventually reused by an
-# unrelated process (often one we can't signal, which `_pid_alive` has to read as alive). Without a
+# unrelated process (often one we can't signal, which `fsys.pid_alive` has to read as alive). Without a
 # ceiling such a dir would keep its plaintext credentials forever. No real in-flight gam call lasts
 # a day, so past this point "the owner is alive" stops being a credible claim.
 _LIVE_PID_TRUST_SECONDS = 24 * 60 * 60
@@ -73,10 +74,11 @@ _ZERO_CHUNK = 1 << 16
 _ZERO_MAX_BYTES = 1 << 20
 
 
-def _zero_file(dir_fd: int, name: str) -> None:
-    # O_NOFOLLOW: a planted symlink can't aim the zeroing at a file outside the dir. O_NONBLOCK: a
-    # FIFO fails fast (ENXIO) instead of blocking the wipe until something opens its other end.
-    fd = os.open(name, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+def _zero_file(dir_fd: fsys.Dir, name: str) -> None:
+    # open_in adds O_NOFOLLOW (on Windows, refuses a link first): a planted symlink can't aim the
+    # zeroing at a file outside the dir. O_NONBLOCK: a FIFO fails fast (ENXIO) instead of blocking the
+    # wipe until something opens its other end.
+    fd = fsys.open_in(dir_fd, name, os.O_WRONLY | fsys.O_NONBLOCK)
     try:
         st = os.fstat(fd)
         if stat.S_ISREG(st.st_mode):
@@ -102,11 +104,11 @@ def _shred_dir(path: Path) -> None:
     refuses a symlinked top level and unlinks (never descends) links below it.
     """
     try:
-        dir_fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        dir_fd = fsys.open_dir(path)
     except OSError:
         return  # gone, not a directory, or a symlink: nothing here is ours to wipe
     try:
-        for name in os.listdir(dir_fd):
+        for name in fsys.list_in(dir_fd):
             try:
                 _zero_file(dir_fd, name)
             except OSError:
@@ -114,8 +116,33 @@ def _shred_dir(path: Path) -> None:
     except OSError:
         pass
     finally:
-        os.close(dir_fd)
-    shutil.rmtree(path, ignore_errors=True)
+        fsys.close_dir(dir_fd)
+    _remove_tree(path)
+
+
+def _remove_tree(path: Path) -> None:
+    """rmtree that never raises. On Windows a read-only file can't be deleted, so the read-only bit is cleared (on the
+    file itself, never through a link) and the delete tried again; a credential file left behind there was the failure
+    CI caught. Elsewhere this is the plain ``rmtree(ignore_errors=True)`` it always was."""
+    if not fsys.WINDOWS:
+        shutil.rmtree(path, ignore_errors=True)
+        return
+
+    def retry(func, p, _exc) -> None:
+        try:
+            if not fsys.is_link(os.lstat(p)):     # a symlink or a junction: its target is never touched
+                os.chmod(p, stat.S_IWRITE)
+            func(p)
+        except OSError:
+            pass
+
+    try:
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=retry)
+        else:
+            shutil.rmtree(path, onerror=retry)
+    except OSError:
+        pass
 
 
 def wipe_live_configs() -> None:
@@ -164,7 +191,7 @@ def _owner_pid(child: Path) -> Optional[int]:
     can't hang the startup/shutdown sweep waiting for a writer.
     """
     try:
-        fd = os.open(child / _PID_FILENAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = fsys.open_file(child / _PID_FILENAME, os.O_RDONLY | fsys.O_NONBLOCK)
     except OSError:
         return None
     try:
@@ -176,16 +203,6 @@ def _owner_pid(child: Path) -> Optional[int]:
     finally:
         os.close(fd)
     return pid if pid > 0 else None  # 0/negative mean "process group" to os.kill — never pass those
-
-
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        return True  # e.g. EPERM: it exists, it just isn't ours
-    return True
 
 
 def sweep_stale_configs(base_dir: Optional[Path] = None, max_age_seconds: float = 600) -> int:
@@ -214,7 +231,7 @@ def sweep_stale_configs(base_dir: Optional[Path] = None, max_age_seconds: float 
                 age = now - child.lstat().st_mtime
                 if pid is None:
                     stale = age > max_age_seconds
-                elif not _pid_alive(pid):
+                elif not fsys.pid_alive(pid):  # never os.kill(pid, 0): on Windows that ends the process
                     stale = True
                 else:
                     stale = age > _LIVE_PID_TRUST_SECONDS
@@ -303,7 +320,7 @@ class EphemeralConfig:
     @staticmethod
     def _write_secret(target: Path, value: str) -> None:
         # Open with 0600 from the start to avoid any world-readable window.
-        fd = os.open(str(target), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        fd = os.open(str(target), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | fsys.O_BINARY, 0o600)
         try:
             os.write(fd, value.encode("utf-8"))
         finally:

@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from gamgui.core import roster, roster_store
+from gamgui.core import fsys, roster, roster_store
 from gamgui.core.roster import PackageError, read_upload
 from gamgui.core.roster_store import KEEP_DAYS, RosterStore, StoreError
 
@@ -395,8 +395,9 @@ def test_a_snapshot_is_kept_owner_only_and_read_back_whole(tmp_path):
     snap = read_upload([("x.zip", _zip(_files()))])
     meta = store.save("Example.com", snap, "export.zip", "abc")
     assert meta["counts"] == snap.counts and meta["domain"] == "example.com"
-    assert stat.S_IMODE(os.stat(tmp_path / "roster").st_mode) == 0o700
-    assert stat.S_IMODE(os.stat(store.path("example.com")).st_mode) == 0o600
+    if not fsys.windows():                                            # Windows has no mode bits to check
+        assert stat.S_IMODE(os.stat(tmp_path / "roster").st_mode) == 0o700
+        assert stat.S_IMODE(os.stat(store.path("example.com")).st_mode) == 0o600
     assert "example" not in store.path("example.com").name           # a domain's spelling never becomes a path
     back = store.load("example.com")
     assert back is not None and back.people == snap.people and back.classes == snap.classes
@@ -449,16 +450,26 @@ def test_a_save_a_crash_cut_off_is_swept_by_the_next_look(tmp_path, kept):
     assert sorted(p.name for p in final.parent.iterdir()) == ([final.name] if kept else [])
 
 
+def _hold(store):
+    """Take the store's cross-process lock on its own descriptor, as another process would: a flock on the folder, or on
+    Windows the lock file beside it. Close the returned descriptor to let go."""
+    from gamgui.core.roster_store import _lock
+    if fsys.windows():
+        fd = os.open(store._lock_path(), os.O_RDWR | os.O_CREAT, 0o600)
+    else:
+        fd = os.open(store.root, os.O_RDONLY)
+    _lock(fd)               # the store's own lock: flock here, msvcrt's byte lock on Windows
+    return fd
+
+
 def test_a_look_waits_for_another_process_holding_the_folder(tmp_path):
-    import fcntl
     import threading
     store = RosterStore(tmp_path / "roster")
     store.save("example.com", read_upload([("x.zip", _zip(_files()))]), "x", "")
     final = store.path("example.com")
     writing = final.with_name(f".saving-99999-{final.name}")         # another process's save, mid-write
     writing.write_bytes(b"ann.lee@example.com")
-    fd = os.open(tmp_path / "roster", os.O_RDONLY)                   # its own descriptor: the lock another process holds
-    fcntl.flock(fd, fcntl.LOCK_EX)
+    fd = _hold(store)                                                 # its own descriptor: the lock another process holds
     looked = threading.Thread(target=store.purge, args=("example.com",))
     looked.start()
     looked.join(0.3)
@@ -618,13 +629,11 @@ def test_a_folder_swapped_as_it_is_opened_is_refused(tmp_path, monkeypatch):
 
 
 def test_a_folder_moved_while_a_save_waits_is_never_written_into(tmp_path):
-    import fcntl
     import threading
     root = tmp_path / "roster"
     store = RosterStore(root)
     store.save("example.com", read_upload([("x.zip", _zip(_files()))]), "x", "")
-    fd = os.open(root, os.O_RDONLY)                                   # another process holds the folder
-    fcntl.flock(fd, fcntl.LOCK_EX)
+    fd = _hold(store)                                                 # another process holds the folder
     failed = []
 
     def save():
@@ -668,6 +677,8 @@ def test_a_roster_that_stays_unreadable_is_still_deleted_after_its_days(tmp_path
     store = RosterStore(tmp_path / "roster", now=lambda: clock[0])
     store.save("example.com", read_upload([("x.zip", _zip(_files()))]), "x", "")
     path = store.path("example.com")
+    if unreadable == "no permission" and fsys.windows():
+        pytest.skip("Windows has no mode bits: chmod 0 only sets read-only, which a read ignores")
     if unreadable == "hot journal":
         _hot_journal(path)
     else:

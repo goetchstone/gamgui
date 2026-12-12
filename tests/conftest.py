@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import itertools
 import os
-import pwd
+try:
+    import pwd
+except ImportError:     # Windows: the home from the environment is the one there is
+    pwd = None  # type: ignore[assignment]
 import sys
 import threading
 from pathlib import Path
@@ -28,6 +31,33 @@ settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "suite"))
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MOCK_GAM = FIXTURES / "mock_gam.sh"
+
+
+def pytest_addoption(parser):
+    parser.addoption("--windows-fs", action="store_true",
+                     help="run core/fsys's Windows (path-based) file code on this machine")
+
+
+def pytest_configure(config):
+    if config.getoption("--windows-fs"):
+        from gamgui.core import fsys
+        fsys.emulate_windows(True)
+
+
+# The mock gam is a shell script, and Windows runs only a real .exe as gam (runner.py), so on Windows the tests that
+# run gam are skipped: what they check is the same Python everywhere, and macOS and Linux run them.
+_RUNS_THE_MOCK = {"runner", "connector", "gam_calls", "gam_state", "client", "ctx"}
+
+
+def pytest_collection_modifyitems(config, items):
+    if sys.platform != "win32":
+        return
+    skip = pytest.mark.skip(reason="runs the shell-script mock gam, which Windows can't run")
+    for item in items:
+        if _RUNS_THE_MOCK & set(getattr(item, "fixturenames", ())):
+            item.add_marker(skip)
+
+
 DOMAIN = "example.com"
 
 
@@ -55,7 +85,8 @@ def _guard_variants(path: Path) -> set:
 def _real_homes() -> set:
     homes = {Path(os.path.expanduser("~"))}
     try:
-        homes.add(Path(pwd.getpwuid(os.getuid()).pw_dir))
+        if pwd is not None:
+            homes.add(Path(pwd.getpwuid(os.getuid()).pw_dir))
     except KeyError:
         pass
     return homes
@@ -231,6 +262,8 @@ def fifo():
     the watchdog opens the write end, which releases any blocked reader; a test asserting it finished
     well inside that window then fails instead of hanging.
     """
+    if sys.platform == "win32":
+        pytest.skip("Windows has no FIFOs")
     timers = []
 
     def make(path: Path) -> Path:
