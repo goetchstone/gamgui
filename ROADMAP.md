@@ -115,6 +115,12 @@ discover later.
   classify, and treat anything unrecognized as destructive so it fails safe into a typed
   confirmation. That is a design worth doing on purpose rather than by accident. Ask if you want it.
 
+## Windows (experimental)
+
+- Attach the Windows zip to a release: today it is a CI artifact of each run (`windows-build`).
+- A Job Object around GAM on Windows, so one that died still takes its workers with it (runner runbook).
+- Someone to run it on real Windows: the window, a live read, a write on a throwaway.
+
 ## Verification debt
 
 Some write paths have never run against a real tenant. That list, and what *has* been confirmed

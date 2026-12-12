@@ -465,3 +465,16 @@ layer. Moving it (skill → hook → tripwire) is a no-text-change fix.
   DPAPI on Windows)" and "the bound is identity-based (`st_dev`, `st_ino`), proved by descriptor where the OS has one".
 - **Enforcement home if changed:** text only; `tests/test_fsys.py`, `tests/test_dpapi_vault.py` and `pytest --windows-fs`
   already hold the Windows side.
+
+## 2026-12-12 — A GAM bump changed failure shapes the mock models, and only a source read caught it
+- **What happened:** the 7.56.00 bump passed the whole suite. Reading GAM's source diff found two places where real GAM
+  now fails differently from the mock: `main()` refuses an argument wrapped in curly quotes (exit 2, before anything
+  runs), and a refused Alert Center read is a 403 at exit 9 instead of the 73 warning. GamUpdate.txt mentioned the first
+  in passing and not the second (#210).
+- **Invariant in force:** the mock-lies rule.
+- **Why it didn't hold:** wrong layer. The bump procedure checks the grammar and the exit-code table, which catch a
+  renamed command or a changed `*_RC`, but not a changed error path inside a function we call.
+- **Would a rule have caught it?** A bump step that diffs GAM's source for the functions our builders and parsers reach.
+- **Enforcement home if changed:** skill (the build-packaging runbook's bump step says so now, in prose), or a tripwire
+  listing the GAM functions each command reaches, failing a bump that touches one unreviewed (as SwiftGamGui's
+  `CommandKindTests` does for its one dry run).
