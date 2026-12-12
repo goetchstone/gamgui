@@ -1,7 +1,8 @@
-# PyInstaller spec — builds GamGUI.app (macOS).
-# Use scripts/build_app.sh, which vendors GAM and installs PyInstaller + pywebview first.
+# PyInstaller spec — builds GamGUI.app (macOS), or the GamGUI folder for the experimental Windows zip.
+# Use scripts/build_app.sh (macOS) or scripts/build_windows.py, which vendor GAM and install PyInstaller first.
 import os
 import re
+import sys
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
@@ -25,8 +26,10 @@ datas += _wv_datas
 binaries += _wv_binaries
 hiddenimports += _wv_hidden
 
-# Bundle the vendored GAM7 binary (resolved at runtime via sys._MEIPASS/resources/gam7/gam).
-if os.path.isdir("gamgui/resources/gam7") and os.path.exists("gamgui/resources/gam7/gam"):
+# Bundle the vendored GAM7 (resolved at runtime via sys._MEIPASS/resources/gam7/gam, or gam.exe and the folder of
+# libraries beside it on Windows).
+_GAM = "gam.exe" if sys.platform == "win32" else "gam"
+if os.path.isdir("gamgui/resources/gam7") and os.path.exists(f"gamgui/resources/gam7/{_GAM}"):
     datas.append(("gamgui/resources/gam7", "resources/gam7"))
 
 a = Analysis(
@@ -41,14 +44,15 @@ a = Analysis(
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="GamGUI", console=False)
 coll = COLLECT(exe, a.binaries, a.datas, name="GamGUI")
-app = BUNDLE(
-    coll,
-    name="GamGUI.app",
-    icon=None,
-    bundle_identifier="io.github.goetchstone.gamgui",
-    version=VERSION,
-    info_plist={
-        "NSHighResolutionCapable": True,
-        "LSMinimumSystemVersion": "12.0",
-    },
-)
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll,
+        name="GamGUI.app",
+        icon=None,
+        bundle_identifier="io.github.goetchstone.gamgui",
+        version=VERSION,
+        info_plist={
+            "NSHighResolutionCapable": True,
+            "LSMinimumSystemVersion": "12.0",
+        },
+    )

@@ -182,28 +182,16 @@ def main() -> int:
     version = args.version if args.version.startswith("v") else f"v{args.version}"
 
     rel = json.loads(_run(["gh", "api", f"repos/{REPO}/releases/tags/{version}"]))
-    asset, url = select_asset(rel, _arch())
-    print(f"==> {asset}")
+    # The macOS asset this Mac vendors, and the Windows zip the experimental Windows build vendors.
+    wanted = [select_asset(rel, _arch()), select_windows_asset(rel)]
+    pins = {}
+    for asset, url in wanted:
+        print(f"==> {asset}")
+        pins[asset] = _attested_sha(asset, url, args.allow_unattested)
 
-    with tempfile.TemporaryDirectory() as td:
-        blob = Path(td) / asset
-        print("==> downloading…")
-        urllib.request.urlretrieve(url, blob)  # noqa: S310 — GitHub release URL from the API above
-
-        if args.allow_unattested:
-            print("!! WARNING: skipping attestation — the pin will be trust-on-first-use.")
-        else:
-            print("==> verifying GitHub build attestation…")
-            # Fail closed: no verified provenance -> no pin, no PR. This is what makes writing the pin
-            # automatically safe. `gh attestation verify` exits non-zero if the bundle is missing or
-            # was not signed by GAM-team's release workflow on main, on a GitHub-hosted runner.
-            _run(attest_argv(blob))
-            print("    attestation OK.")
-
-        sha = _sha256(blob)
-
-    _write_pin(asset, sha)
-    print(f"==> pinned {sha}  {asset}")
+    _write_pins(pins)
+    for asset, sha in pins.items():
+        print(f"==> pinned {sha}  {asset}")
 
     # Re-vendor through the normal path, which re-verifies the download against the pin just written.
     _run(["bash", str(FETCH), "--tag", version], cwd=ROOT, stream=True)
@@ -218,10 +206,37 @@ def main() -> int:
     return 0
 
 
-def _write_pin(asset: str, sha: str) -> None:
+def _attested_sha(asset: str, url: str, unattested: bool) -> str:
+    with tempfile.TemporaryDirectory() as td:
+        blob = Path(td) / asset
+        print("==> downloading…")
+        urllib.request.urlretrieve(url, blob)  # noqa: S310 — GitHub release URL from the API above
+        if unattested:
+            print("!! WARNING: skipping attestation — the pin will be trust-on-first-use.")
+        else:
+            print("==> verifying GitHub build attestation…")
+            # Fail closed: no verified provenance -> no pin, no PR. This is what makes writing the pin
+            # automatically safe. `gh attestation verify` exits non-zero if the bundle is missing or
+            # was not signed by GAM-team's release workflow on main, on a GitHub-hosted runner.
+            _run(attest_argv(blob))
+            print("    attestation OK.")
+        return _sha256(blob)
+
+
+def select_windows_asset(release: dict) -> "tuple[str, str]":
+    """`(asset_name, download_url)` for the Windows x86_64 zip (a gam7/ folder: gam.exe and its libraries)."""
+    for a in release.get("assets", []):
+        name = a["name"]
+        if name.startswith("gam-") and name.endswith("-windows-x86_64.zip"):
+            return name, a["browser_download_url"]
+    raise SystemExit("no Windows x86_64 .zip asset in the release")
+
+
+def _write_pins(pins: "dict[str, str]") -> None:
+    """Replace every GAM pin with ``pins`` (asset -> sha256); other lines stay."""
     lines = [ln for ln in CHECKSUMS.read_text().splitlines()
              if ln.startswith("#") or (ln.strip() and not ln.split()[1].startswith("gam-"))]
-    lines.append(f"{sha}  {asset}")
+    lines += [f"{sha}  {asset}" for asset, sha in pins.items()]
     CHECKSUMS.write_text("\n".join(lines) + "\n")
 
 

@@ -4,3 +4,4 @@
 # is reviewable. Update DELIBERATELY when bumping EXPECTED_GAM_VERSION (record the new asset's hash).
 # Format: <sha256>  <asset-filename>
 38054d4e4dc25ea47ea8e9de0cc45c7fed5ad2833cd13af2d8769b19e61aaa95  gam-7.56.00-macos26.7-arm64.tar.xz
+8adab80084240b324b1635c978d860b0268a519bab7e3ca143c03a1a1775270f  gam-7.56.00-windows-x86_64.zip
