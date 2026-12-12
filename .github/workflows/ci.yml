@@ -87,6 +87,35 @@ jobs:
           tests/test_ephemeral.py tests/test_schedules.py tests/test_signature_backups.py tests/test_incident_kept.py
           tests/test_setup.py tests/test_runner.py tests/test_roster.py
 
+  windows-build:
+    # Builds the experimental, unsigned Windows zip as scripts/build_windows.py does (pinned GAM for Windows, the
+    # hash-locked app deps, PyInstaller), then checks it starts. The zip is kept as this run's artifact.
+    name: windows-build (experimental)
+    timeout-minutes: 30
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Build and check the zip
+        run: python scripts/build_windows.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: GamGUI-windows-x86_64
+          path: |
+            dist/GamGUI-*-windows-x86_64.zip
+            dist/GamGUI-*-windows-x86_64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
   a11y:
     # tests/test_a11y.py: axe-core over every main screen of the mock-backed app in headless Chrome,
     # its serious/critical violations held to tests/a11y/baseline.json. macos-latest ships Google
@@ -257,7 +286,7 @@ jobs:
     name: ci-ok
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [lint, test, windows, a11y, gam-compat, app, fuzz]
+    needs: [lint, test, windows, windows-build, a11y, gam-compat, app, fuzz]
     if: always()
     permissions:
       contents: read
