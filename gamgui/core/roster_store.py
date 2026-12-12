@@ -13,17 +13,19 @@ Nothing here talks to Google. The snapshot is what the planner (C3) compares wit
 from __future__ import annotations
 
 import contextlib
-import fcntl
+import errno
 import hashlib
 import json
 import os
 import sqlite3
 import stat
+import sys
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Dict, Iterator, List, Optional, Tuple
 
+from . import fsys
 from .paths import app_data_dir
 from .roster import Class, Course, Enrollment, Issue, Person, School, Snapshot, Term
 
@@ -72,6 +74,23 @@ def _damaged(exc: Exception) -> bool:
     return isinstance(exc, sqlite3.DatabaseError)
 
 
+def _lock(fd: int) -> None:
+    """Wait for an exclusive lock on *fd*; closing it lets go. Windows has no flock: there it's msvcrt's byte lock, which
+    gives up after ten one-second tries, so it is asked again until it holds."""
+    if sys.platform == "win32":
+        import msvcrt
+        while True:
+            try:
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+                return
+            except OSError as exc:
+                if exc.errno != errno.EDEADLK:
+                    raise
+    else:
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_EX)
+
+
 def _utc(when: datetime) -> str:
     return when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -100,7 +119,7 @@ class RosterStore:
             info = os.lstat(self.root)
         if not stat.S_ISDIR(info.st_mode):
             raise StoreError(f"{self.root} isn't a folder (it may be a link), so no roster is kept there.")
-        if info.st_uid != os.getuid():
+        if not fsys.mine(info):
             raise StoreError(f"{self.root} belongs to another user, so no roster is kept there.")
         return info
 
@@ -108,7 +127,8 @@ class RosterStore:
     def _held(self, make: bool) -> Iterator[Optional[Path]]:
         """The folder, `0700`, held for one save, read or purge: ``_LOCK`` for this process's threads, and an exclusive
         flock on the folder for every process sharing it (a dev run beside the installed app), so no sweep can delete a
-        save another process is still writing. None, unlocked, when there's no folder and ``make`` is off.
+        save another process is still writing. Windows can't lock a folder, so there the lock is a file beside it.
+        None, unlocked, when there's no folder and ``make`` is off.
 
         The descriptor locked must be the folder ``lstat`` saw, and still be at ``root`` once the lock is had: a folder
         moved or swapped while a save waited is refused. Written into, the roster would land where no later look, expiry
@@ -122,15 +142,26 @@ class RosterStore:
                 yield None
                 return
             try:
-                fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+                folder = fsys.open_dir(self.root)
             except OSError as exc:
-                raise StoreError(f"Couldn't open the roster folder on this Mac ({exc}).") from exc
+                raise StoreError(f"Couldn't open the roster folder ({exc}).") from exc
+            lock: Optional[int] = None
             try:
-                held = os.fstat(fd)
+                held = fsys.dir_stat(folder)
                 if (held.st_dev, held.st_ino) != (seen.st_dev, seen.st_ino):
                     raise StoreError(f"{self.root} changed as it was opened, so no roster is kept or read there.")
-                os.fchmod(fd, 0o700)     # the folder held, never one swapped in at its path
-                fcntl.flock(fd, fcntl.LOCK_EX)
+                if isinstance(folder, int):
+                    fsys.make_private(folder, 0o700)     # the folder held, never one swapped in at its path
+                    lock_fd = folder
+                else:
+                    # Windows can't hold a folder open to lock it: a lock file beside it (not in it, so the folder
+                    # holds only rosters) stands in. It holds no data.
+                    try:
+                        lock = fsys.open_file(self._lock_path(), os.O_RDWR | os.O_CREAT | fsys.O_CLOEXEC, 0o600)
+                    except OSError as exc:
+                        raise StoreError(f"Couldn't open the roster's lock file {self._lock_path()} ({exc}).") from exc
+                    lock_fd = lock
+                _lock(lock_fd)
                 try:
                     now = os.lstat(self.root)
                 except OSError:
@@ -140,7 +171,13 @@ class RosterStore:
                                      f"read there. Try again.")
                 yield self.root
             finally:
-                os.close(fd)                 # closing the descriptor releases the flock
+                if lock is not None:
+                    os.close(lock)
+                fsys.close_dir(folder)       # closing the descriptor releases the lock
+
+    def _lock_path(self) -> Path:
+        """Where Windows takes the cross-process lock: a file beside the folder, named for it."""
+        return self.root.parent / f".{self.root.name}.lock"
 
     def path(self, domain: str) -> Path:
         """The domain's snapshot file: named by a hash, so a domain's spelling never becomes a path."""
@@ -188,13 +225,13 @@ class RosterStore:
         try:
             self._sweep()                    # a save a quit cut off left its whole snapshot here: never kept
         except OSError as exc:
-            raise StoreError(f"Couldn't keep the roster on this Mac ({exc}).") from exc
+            raise StoreError(f"Couldn't keep the roster here ({exc}).") from exc
         now = self.now()
         meta = {"source": snap.source, "label": str(label or "")[:200], "sha256": str(sha256 or ""),
                 "imported_at": _utc(now), "expires_at": _utc(now + timedelta(days=KEEP_DAYS)), "counts": snap.counts,
                 "others": snap.others, "domain": domain.strip().lower()}
         try:
-            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+            fd = fsys.open_file(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | fsys.O_CLOEXEC, 0o600)
             os.close(fd)
             con = sqlite3.connect(temp)
             try:
@@ -226,7 +263,7 @@ class RosterStore:
                     os.unlink(leftover)
                 except OSError:
                     pass
-            raise StoreError(f"Couldn't keep the roster on this Mac ({exc}).") from exc
+            raise StoreError(f"Couldn't keep the roster here ({exc}).") from exc
         return meta
 
     def _sweep(self) -> None:

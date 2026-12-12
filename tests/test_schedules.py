@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import re
 import stat
 from datetime import date, datetime, timezone
@@ -19,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from gamgui.core import audit_runs as runs
+from gamgui.core import fsys
 from gamgui.core import schedules as sched
 from gamgui.core.connectors.gam_connector import GAMConnector
 
@@ -37,6 +39,9 @@ def _utc(monkeypatch):
 
 def _mode(path: Path) -> int:
     return stat.S_IMODE(os.lstat(path).st_mode)
+
+
+_NO_CHMOD_0 = "Windows: chmod 0 only sets read-only, so a file can't be made unreadable this way"
 
 
 def _finding(key, rows, known=True, partial=False, columns=("Email", "Name")):
@@ -87,7 +92,8 @@ def test_schedules_are_kept_per_domain_in_a_private_file(tmp_path):
     assert saved == sched.Schedule("license_usage", "weekly", 3, T0, 0.0)
     assert store.schedules("example.com") == {"license_usage": saved}
     assert store.schedules("example.org") == {}
-    assert _mode(tmp_path / "s") == 0o700 and _mode(store.path) == 0o600
+    if not fsys.windows():      # Windows has no mode bits
+        assert _mode(tmp_path / "s") == 0o700 and _mode(store.path) == 0o600
     assert json.loads(store.path.read_text())["domains"] == {
         "example.com": {"license_usage": {"cadence": "weekly", "keep": 3, "since": T0, "done": 0.0}}}
 
@@ -114,6 +120,8 @@ def test_a_schedule_that_isn_t_one_is_refused(tmp_path):
 
 
 def test_a_schedules_file_the_disk_couldn_t_read_is_unknown_and_never_saved_over(tmp_path):
+    if sys.platform == "win32":    # emulated on macOS, chmod 0 still makes it unreadable: it runs
+        pytest.skip(_NO_CHMOD_0)
     store = sched.ScheduleStore(tmp_path / "s")
     store.put("example.com", "license_usage", "weekly", 3, T0)
     before = store.path.read_bytes()
@@ -196,10 +204,12 @@ def test_a_kept_run_is_whole_private_and_listed_newest_first(tmp_path):
     whole = kept.load("example.com", "license_usage", second.id)
     assert whole.table("seats").rows == [("a@x.com", "A"), ("b@x.com", "B")]
     assert kept.runs("example.org", "license_usage") == [] and kept.runs("example.com", "classroom_courses") == []
-    for folder in (tmp_path / "s", kept.root, *[p for p in kept.root.rglob("*") if p.is_dir()]):
-        assert _mode(folder) == 0o700
     files = list(kept.root.rglob("*.jsonl"))
-    assert len(files) == 2 and all(_mode(f) == 0o600 for f in files)
+    assert len(files) == 2
+    if not fsys.windows():      # Windows has no mode bits
+        for folder in (tmp_path / "s", kept.root, *[p for p in kept.root.rglob("*") if p.is_dir()]):
+            assert _mode(folder) == 0o700
+        assert all(_mode(f) == 0o600 for f in files)
     assert "example.com" not in str(files[0])      # the folder is the domain's hash
 
 
@@ -215,11 +225,12 @@ def test_a_kept_run_that_can_t_be_read_is_listed_as_such_never_dropped_or_read_a
     assert kept.load("example.com", "license_usage", bad.id).problem == "It isn't whole."
     path.write_text("garbage\n")
     assert kept.runs("example.com", "license_usage")[0].problem == "It isn't whole."
-    os.chmod(path, 0)
-    try:
-        assert kept.runs("example.com", "license_usage")[0].problem == "It couldn't be read just now."
-    finally:
-        os.chmod(path, 0o600)
+    if sys.platform != "win32":     # _NO_CHMOD_0
+        os.chmod(path, 0)
+        try:
+            assert kept.runs("example.com", "license_usage")[0].problem == "It couldn't be read just now."
+        finally:
+            os.chmod(path, 0o600)
     assert kept.load("example.com", "license_usage", good.id).table("seats").rows == [("a@x.com", "A")]
     assert kept.load("example.com", "license_usage", "../../x").problem == "It is no longer kept."
 
@@ -401,6 +412,8 @@ def test_a_linked_schedules_folder_is_refused_never_followed(tmp_path):
 
 
 def test_a_fifo_where_a_schedule_or_kept_run_should_be_never_hangs(tmp_path, fifo):
+    if fsys.windows():
+        pytest.skip("Windows has no FIFOs")
     import time as clock
     store = sched.ScheduleStore(tmp_path / "s")
     store.root.mkdir()
@@ -492,6 +505,8 @@ def test_drives_whose_members_weren_t_read_make_their_tables_partial_never_gone_
 
 
 def test_schedules_that_can_t_be_read_keep_nothing_and_say_so(tmp_path):
+    if sys.platform == "win32":    # emulated on macOS, chmod 0 still makes it unreadable: it runs
+        pytest.skip(_NO_CHMOD_0)
     store, kept = _stores(tmp_path)
     store.put("example.com", "license_usage", "weekly", 2, T0)
     os.chmod(store.path, 0)
@@ -708,6 +723,8 @@ def test_a_blank_count_is_the_default(client):  # noqa: F811
 
 
 def test_schedules_that_can_t_be_read_are_unknown_on_home_never_nothing_due(client):  # noqa: F811
+    if sys.platform == "win32":    # emulated on macOS, chmod 0 still makes it unreadable: it runs
+        pytest.skip(_NO_CHMOD_0)
     _schedule(client)
     store, _ = _stores_of(client)
     os.chmod(store.path, 0)
@@ -783,7 +800,8 @@ def test_the_kept_tables_live_under_the_app_s_data_folder_and_nowhere_else(clien
         root = Path(os.environ["XDG_DATA_HOME"]) / "GamGUI" / "schedules"
     files = sorted(p.name for p in root.rglob("*") if p.is_file())
     assert files[-1] == "schedules.json" and len(files) == 2 and files[0].endswith(".jsonl")
-    assert _mode(root) == 0o700 and all(_mode(p) == 0o600 for p in root.rglob("*") if p.is_file())
+    if not fsys.windows():      # Windows has no mode bits
+        assert _mode(root) == 0o700 and all(_mode(p) == 0o600 for p in root.rglob("*") if p.is_file())
 
 
 def test_removing_a_domain_on_setup_deletes_its_schedules_and_kept_runs(ctx):  # noqa: F811

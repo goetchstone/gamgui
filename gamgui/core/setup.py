@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 from urllib.parse import urlencode
 
+from . import fsys
 from .audit import AuditLog
 from .classroom import CLASSROOM_SCOPES, classroom_scopes_missing
 from .gam.commands import EXPECTED_GAM_VERSION, GAMCommands
@@ -159,9 +160,10 @@ def _root_is_sane(root: Path, home: Optional[Path]) -> bool:
     return not any(_reaches(ident, sensitive) for sensitive in _SENSITIVE_DIRS)
 
 
-def _close(fd: int) -> None:
+def _close(fd: fsys.Dir) -> None:
+    """Close a descriptor, or let go of a Windows :class:`fsys.PathDir` (nothing to close)."""
     try:
-        os.close(fd)
+        fsys.close_dir(fd)
     except OSError:
         pass
 
@@ -200,7 +202,69 @@ def _fd_within_roots(dir_fd: int, root_ids: set) -> bool:
             _close(cur)
 
 
-def _pin_bounded_dir(p: Path, root_ids: set) -> Optional[int]:
+def _is_link_or_reparse(st: os.stat_result) -> bool:
+    """A symlink, or on Windows any reparse point (a junction or mount point too). fsys keeps its own
+    version private; this one is for the path walk below."""
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    attrs = getattr(st, "st_file_attributes", 0)
+    return bool(attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
+
+
+def _path_within_roots(path: str, root_ids: set) -> Optional[Tuple[int, int]]:
+    """Windows' version of :func:`_fd_within_roots`. There is no ``openat(fd, "..")`` there, so the
+    walk goes up by name: the folder and every parent up to a root is ``lstat``-ed, and a link or
+    junction anywhere on the way is refused outright, so the chain that matched a root is the chain the
+    files are opened through. Matching is by ``(st_dev, st_ino)``, the same as on macOS. The names can
+    still be swapped between this walk and the opens; SECURITY.md accepts that window on Windows.
+
+    Returns the folder's own identity from this same walk (None when out of bounds), so the pin holds the
+    folder that was proved, never one renamed into its place after the walk (found in review).
+    """
+    if not root_ids:
+        return None
+    cur = os.path.abspath(path)
+    ident: Optional[Tuple[int, int]] = None
+    try:
+        for _ in range(_MAX_TREE_DEPTH):
+            st = os.lstat(cur)
+            if _is_link_or_reparse(st) or not stat.S_ISDIR(st.st_mode):
+                return None
+            if ident is None:
+                ident = (st.st_dev, st.st_ino)
+            if (st.st_dev, st.st_ino) in root_ids:
+                return ident
+            parent = os.path.dirname(cur)
+            if parent == cur:
+                return None             # the top of the drive, and no root matched
+            cur = parent
+        return None                     # absurdly deep: fail closed
+    except (OSError, ValueError):
+        return None
+
+
+class _PinnedPath(fsys.PathDir):
+    """A Windows :class:`fsys.PathDir` that also remembers which folder it proved in bounds, so later
+    steps can check the name still leads there (:func:`_still_pinned`)."""
+
+    def __init__(self, path: str, ident: Tuple[int, int]) -> None:
+        super().__init__(path)
+        self.ident = ident
+
+
+def _still_pinned(d: fsys.Dir) -> bool:
+    """Windows only: is the pinned folder's name still that same, unlinked folder? Always true for a
+    real descriptor. This narrows the swap window a path cannot close; it does not remove it."""
+    if not isinstance(d, _PinnedPath):
+        return True
+    try:
+        st = os.lstat(d.path)
+    except (OSError, ValueError):
+        return False
+    return not _is_link_or_reparse(st) and (st.st_dev, st.st_ino) == d.ident
+
+
+def _pin_bounded_dir(p: Path, root_ids: set) -> Optional[fsys.Dir]:
     """A descriptor for the credentials directory *p*, pinned and proven to be inside the roots.
 
     This is the one place the bound has to be established, and everything after it is then race-free:
@@ -212,7 +276,22 @@ def _pin_bounded_dir(p: Path, root_ids: set) -> Optional[int]:
     ``None`` when *p* is not a directory, cannot be opened, or is not inside an allowed root. Note
     that a symlink *at* *p* is followed here (``resolve_dir`` has already resolved the operator's
     input): what matters is that whatever it lands on is proven in bounds by descriptor.
+
+    On Windows the "descriptor" is an :class:`fsys.PathDir` and the proof is
+    :func:`_path_within_roots`; a link at *p* or above it is refused there rather than followed.
     """
+    if fsys.windows():
+        try:
+            held = fsys.open_dir(p)
+        except (OSError, ValueError):
+            return None
+        if isinstance(held, int):       # not expected: fsys hands Windows a PathDir
+            _close(held)
+            return None
+        ident = _path_within_roots(held.path, root_ids)
+        if ident is None:
+            return None
+        return _PinnedPath(held.path, ident)
     try:
         dir_fd = os.open(p, os.O_RDONLY | os.O_DIRECTORY)
     except (OSError, ValueError):
@@ -223,7 +302,7 @@ def _pin_bounded_dir(p: Path, root_ids: set) -> Optional[int]:
     return dir_fd
 
 
-def _open_in_dir(dir_fd: int, fname: str, flags: int) -> Optional[Tuple[int, Tuple[int, int]]]:
+def _open_in_dir(dir_fd: fsys.Dir, fname: str, flags: int) -> Optional[Tuple[int, Tuple[int, int]]]:
     """``(fd, identity)`` for the regular file *fname* directly inside the pinned *dir_fd*, or ``None``.
 
     Only one name is resolved — a single component, relative to a directory that is already proven in
@@ -244,7 +323,8 @@ def _open_in_dir(dir_fd: int, fname: str, flags: int) -> Optional[Tuple[int, Tup
     try:
         # O_NONBLOCK because the regular-file check can only happen after the open: without it a
         # FIFO blocks right here, waiting for a writer, and the import (and the app) hangs with it.
-        fd = os.open(fname, flags | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+        # fsys.open_in adds O_NOFOLLOW (and O_BINARY on Windows, where O_NONBLOCK is 0: no FIFOs).
+        fd = fsys.open_in(dir_fd, fname, flags | fsys.O_NONBLOCK)
     except (OSError, ValueError, NotImplementedError):
         return None                     # absent, a symlink, unreadable, or vanished mid-import
     try:
@@ -252,14 +332,18 @@ def _open_in_dir(dir_fd: int, fname: str, flags: int) -> Optional[Tuple[int, Tup
         if not stat.S_ISREG(st.st_mode):    # a fifo, a device: not a credential file
             _close(fd)
             return None
-        os.set_blocking(fd, True)       # ordinary blocking I/O from here on
+        if not _still_pinned(dir_fd):   # Windows: the folder's name was swapped under us
+            _close(fd)
+            return None
+        if fsys.O_NONBLOCK:
+            os.set_blocking(fd, True)   # ordinary blocking I/O from here on
     except OSError:
         _close(fd)
         return None
     return fd, (st.st_dev, st.st_ino)
 
 
-def _read_credential(dir_fd: int, fname: str) -> Optional[Tuple[str, Tuple[int, int]]]:
+def _read_credential(dir_fd: fsys.Dir, fname: str) -> Optional[Tuple[str, Tuple[int, int]]]:
     """The credential text in *fname*, plus the identity of the inode it actually came from.
 
     Read from the descriptor that was checked — never re-opened by name — so the bytes that reach the
@@ -285,17 +369,17 @@ def _read_credential(dir_fd: int, fname: str) -> Optional[Tuple[str, Tuple[int, 
         return None
 
 
-def _file_present(dir_fd: int, fname: str) -> bool:
+def _file_present(dir_fd: fsys.Dir, fname: str) -> bool:
     """Is there a plain regular file called *fname* in the pinned directory? (No symlinks — those are
     not importable, so reporting them as present would promise something the import won't do.)"""
     try:
-        st = os.stat(fname, dir_fd=dir_fd, follow_symlinks=False)
+        st = fsys.stat_in(dir_fd, fname)
     except (OSError, ValueError, NotImplementedError):
         return False
     return stat.S_ISREG(st.st_mode)
 
 
-def _wipe_file(dir_fd: int, fname: str, expect: Tuple[int, int]) -> None:
+def _wipe_file(dir_fd: fsys.Dir, fname: str, expect: Tuple[int, int]) -> None:
     """Best-effort overwrite-then-unlink of the plaintext credential file whose inode is *expect*.
 
     APFS makes true secure-erase unreliable, so the overwrite is defence-in-depth, not a guarantee.
@@ -330,9 +414,9 @@ def _wipe_file(dir_fd: int, fname: str, expect: Tuple[int, int]) -> None:
     finally:
         _close(fd)
     try:
-        st = os.stat(fname, dir_fd=dir_fd, follow_symlinks=False)
-        if (st.st_dev, st.st_ino) == expect:
-            os.unlink(fname, dir_fd=dir_fd)
+        st = fsys.stat_in(dir_fd, fname)
+        if (st.st_dev, st.st_ino) == expect and _still_pinned(dir_fd):
+            fsys.unlink_in(dir_fd, fname)
     except (OSError, ValueError, NotImplementedError):
         pass
 
@@ -471,9 +555,11 @@ class SetupService:
         d = app_runtime_dir().parent / "setup"
         d.mkdir(parents=True, exist_ok=True)
         for part in (d.parent, d):
-            if not stat.S_ISDIR(os.lstat(part).st_mode):
+            st = os.lstat(part)
+            if not stat.S_ISDIR(st.st_mode) or (fsys.windows() and _is_link_or_reparse(st)):
                 raise RuntimeError(f"{part} is a link or not a folder; GamGUI won't use the setup folder inside it.")
-        os.chmod(d, 0o700, follow_symlinks=False)
+        if not fsys.windows():          # no mode bits there; %LOCALAPPDATA% is the user's own
+            os.chmod(d, 0o700, follow_symlinks=False)
         return d
 
     def candidate_dirs(self) -> List[DirInspection]:
@@ -682,7 +768,7 @@ class SetupService:
             _close(dir_fd)
         return imported
 
-    def _is_managed(self, p: Path, dir_fd: Optional[int] = None) -> bool:
+    def _is_managed(self, p: Path, dir_fd: Optional[fsys.Dir] = None) -> bool:
         """True only for our own staging dir — never a user's ~/.gam or another chosen path.
 
         By ``(st_dev, st_ino)``, not by string: ``resolve()`` does not correct case (nor Unicode
@@ -705,7 +791,7 @@ class SetupService:
             return False
         if dir_fd is not None:
             try:
-                st = os.fstat(dir_fd)
+                st = fsys.dir_stat(dir_fd)
             except OSError:
                 return False
             return (st.st_dev, st.st_ino) == managed

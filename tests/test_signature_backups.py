@@ -8,6 +8,7 @@ import stat
 
 import pytest
 
+from gamgui.core import fsys
 from gamgui.core import signature_backups as sb
 from gamgui.core.gam.commands import GAMCommands
 from gamgui.core.gam.errors import GAMError
@@ -22,7 +23,7 @@ TRICKY = '  <div dir="ltr">Ünïcode &amp; “quotes”\n\tand a tab</div>\n'   
 
 # --- the store ----------------------------------------------------------------------------------------------------------
 
-def test_a_run_keeps_each_signature_byte_for_byte_and_privately(tmp_path):
+def test_a_run_keeps_each_signature_byte_for_byte(tmp_path):
     store = sb.SignatureBackups(tmp_path / "kept")
     run = store.start("sales@example.com")
     run.keep(ALICE, TRICKY, "<b>new</b>")
@@ -30,6 +31,14 @@ def test_a_run_keeps_each_signature_byte_for_byte_and_privately(tmp_path):
     run.close()
     [loaded] = store.runs()
     assert loaded.what == "sales@example.com" and loaded.entries == [sb.Entry(ALICE, TRICKY, "<b>new</b>"), sb.Entry(CAROL, "", "<b>new</b>")]
+
+
+@pytest.mark.skipif(fsys.windows(), reason="Windows has no 0o700/0o600 mode bits; the profile folder is the user's own")
+def test_a_run_is_kept_in_a_0700_folder_as_a_0600_file(tmp_path):
+    store = sb.SignatureBackups(tmp_path / "kept")
+    run = store.start("sales@example.com")
+    run.keep(ALICE, TRICKY, "<b>new</b>")
+    run.close()
     assert stat.S_IMODE(os.stat(tmp_path / "kept").st_mode) == 0o700
     assert stat.S_IMODE(os.stat(run.path).st_mode) == 0o600
 

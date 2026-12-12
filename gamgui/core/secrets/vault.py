@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import threading
 import os
+import sys
 from typing import Callable, Dict, Optional, Protocol, Tuple
 
 from .. import clock
@@ -114,6 +115,15 @@ class _KeyringBackend:
             raise
 
 
+def _default_backend() -> VaultBackend:
+    """The Keychain (through keyring) on macOS; DPAPI-encrypted files on Windows, where Credential Manager is too
+    small for oauth2service.json (secrets/dpapi.py)."""
+    if sys.platform == "win32":
+        from .dpapi import DpapiBackend
+        return DpapiBackend()
+    return _KeyringBackend()
+
+
 class SecretsVault:
     # Default lifetime (seconds) for the in-process secret cache: a "session-reuse window" so a
     # burst of gam calls doesn't re-prompt the Keychain on every read. Sliding (extends on use).
@@ -121,7 +131,7 @@ class SecretsVault:
     DEFAULT_CACHE_TTL = 300.0
 
     def __init__(self, backend: Optional[VaultBackend] = None, cache_ttl: Optional[float] = None) -> None:
-        self.backend: VaultBackend = backend or _KeyringBackend()
+        self.backend: VaultBackend = backend or _default_backend()
         if cache_ttl is None:
             try:
                 cache_ttl = float(os.environ.get("GAMGUI_SECRET_CACHE_TTL", self.DEFAULT_CACHE_TTL))
