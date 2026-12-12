@@ -211,7 +211,7 @@ class SignatureStore:
 
     def _load(self) -> dict:
         try:
-            raw = self.path.read_text()
+            raw = self.path.read_text(encoding="utf-8")
         except FileNotFoundError:
             return self._seed()
         except OSError:

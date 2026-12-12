@@ -85,7 +85,7 @@ jobs:
         run: >-
           pytest -q tests/test_imports_everywhere.py tests/test_fsys.py tests/test_dpapi_vault.py
           tests/test_ephemeral.py tests/test_schedules.py tests/test_signature_backups.py tests/test_incident_kept.py
-          tests/test_setup.py tests/test_runner.py tests/test_roster.py
+          tests/test_setup.py tests/test_runner.py tests/test_roster.py tests/test_text_encoding.py
 
   windows-build:
     # Builds the experimental, unsigned Windows zip as scripts/build_windows.py does (pinned GAM for Windows, the

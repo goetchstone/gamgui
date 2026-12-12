@@ -367,13 +367,13 @@ def _load_shallow() -> Tuple[List[CatalogCommand], str]:
     js = _resource("command_catalog.json")
     if js.exists():
         try:
-            data = json.loads(js.read_text())
+            data = json.loads(js.read_text(encoding="utf-8"))
             return [CatalogCommand.from_json(c) for c in data.get("commands", [])], str(data.get("version", ""))
         except Exception:  # noqa: BLE001, S110 — fall back to a live parse below
             pass
     txt = _resource("GamCommands.txt")
     if txt.exists():
-        return parse_grammar(txt.read_text(errors="replace")), ""
+        return parse_grammar(txt.read_text(encoding="utf-8", errors="replace")), ""
     return [], ""
 
 
