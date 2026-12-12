@@ -38,7 +38,7 @@ DYNAMIC = (
 
 
 def pinned_gam_version() -> str:
-    text = (ROOT / "gamgui" / "core" / "gam" / "commands.py").read_text()
+    text = (ROOT / "gamgui" / "core" / "gam" / "commands.py").read_text(encoding="utf-8")
     return re.search(r'^EXPECTED_GAM_VERSION = "([^"]+)"', text, re.M)[1]
 
 
@@ -96,7 +96,7 @@ def check(app: Path) -> list:
     catalog = gam7 / "command_catalog.json"
     if not catalog.is_file():
         problems.append("resources/gam7/command_catalog.json missing (fetch_gam.sh wipes it; restore or regenerate)")
-    elif json.loads(catalog.read_text()).get("version") != pin:
+    elif json.loads(catalog.read_text(encoding="utf-8")).get("version") != pin:
         problems.append(f"bundled command_catalog.json is not stamped {pin}")
     if not (gam7 / "GamCommands.txt").is_file():
         problems.append("resources/gam7/GamCommands.txt missing")
