@@ -111,14 +111,21 @@ def test_refresh_doc_counts_rewrites_every_stated_count(tmp_path, monkeypatch):
     assert "(currently 9.1.2)" in (tmp_path / "CLAUDE.md").read_text()
 
 
-def test_write_pin_replaces_the_gam_line_and_keeps_the_header(tmp_path, monkeypatch):
+def test_write_pins_replaces_every_gam_line_and_keeps_the_header(tmp_path, monkeypatch):
     ck = tmp_path / "gam_checksums.txt"
     ck.write_text("# header comment\n"
-                  "0000000000000000000000000000000000000000000000000000000000000000  gam-7.46.11-macosX-arm64.tar.xz\n")
+                  "0000000000000000000000000000000000000000000000000000000000000000  gam-7.46.11-macosX-arm64.tar.xz\n"
+                  "1111111111111111111111111111111111111111111111111111111111111111  gam-7.46.11-windows-x86_64.zip\n")
     monkeypatch.setattr(bump, "CHECKSUMS", ck)
-    bump._write_pin("gam-7.47.02-macos26.5-arm64.tar.xz", "a" * 64)
+    bump._write_pins({"gam-7.47.02-macos26.5-arm64.tar.xz": "a" * 64, "gam-7.47.02-windows-x86_64.zip": "b" * 64})
     lines = ck.read_text().splitlines()
     assert lines[0] == "# header comment"                       # header survives
-    assert lines[-1] == f"{'a' * 64}  gam-7.47.02-macos26.5-arm64.tar.xz"
-    assert not any("7.46.11" in ln for ln in lines)             # old pin gone, not appended-to
-    assert sum(1 for ln in lines if ln and not ln.startswith("#")) == 1  # exactly one pin
+    assert lines[-2:] == [f"{'a' * 64}  gam-7.47.02-macos26.5-arm64.tar.xz", f"{'b' * 64}  gam-7.47.02-windows-x86_64.zip"]
+    assert not any("7.46.11" in ln for ln in lines)             # old pins gone, not appended-to
+    assert sum(1 for ln in lines if ln and not ln.startswith("#")) == 2  # one macOS pin, one Windows pin
+
+
+def test_the_windows_asset_is_the_x86_64_zip():
+    rel = {"assets": [{"name": n, "browser_download_url": f"u/{n}"} for n in
+                      ("gam-7.56.00-windows-arm64.zip", "gam-7.56.00-windows-x86_64.exe", "gam-7.56.00-windows-x86_64.zip")]}
+    assert bump.select_windows_asset(rel) == ("gam-7.56.00-windows-x86_64.zip", "u/gam-7.56.00-windows-x86_64.zip")
