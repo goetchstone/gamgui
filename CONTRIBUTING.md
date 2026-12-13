@@ -38,7 +38,7 @@ same app in Swift, keeps the same rules where they apply to it, with its own hom
 | Every write goes preview → `guard.enforce()` in its route → `_run_write` (audited); none runs on a bare POST | `tests/test_write_routes_guarded.py` |
 | Only a confidently read-only command becomes runnable on its own; a write is curated by hand | `tests/test_builder.py` (the promotion boundary) |
 | The mock `gam` fails the way GAM does, and every argv the suite sends is a shape GAM's grammar takes | `gam-compat` (the end-of-session argv sweep, on the pinned GAM) |
-| Credentials live in the Keychain only, and the per-call copy is wiped | `tests/test_vault.py`, `tests/test_ephemeral.py`; secret scanning with push protection |
+| Credentials live in the Keychain only (DPAPI files on Windows), and the per-call copy is wiped | `tests/test_vault.py`, `tests/test_dpapi_vault.py`, `tests/test_ephemeral.py`; secret scanning with push protection |
 | The loopback server refuses another origin; scripts are same-origin files, never inline | `tests/test_server_security.py` |
 | No `\| tojson` inside a double-quoted HTML attribute | `tests/test_template_safety.py` |
 | A read that failed or stopped short is never an answer ("none", "not found") | review, and a test on the failing exit for any read that drives a decision |
@@ -188,7 +188,7 @@ locks must agree on every shared pin — `tests/test_locks.py` checks), then the
 3. commit the `.in` and `.txt` together.
 
 The locks are made with `uv pip compile --universal` rather than pip-tools because one file then
-installs on Linux and macOS across Python 3.10–3.14 (`pip-compile` locks for the interpreter it runs
+installs on Linux, macOS and Windows across Python 3.10–3.14 (`pip-compile` locks for the interpreter it runs
 on, and would need a file per CI job). `pip install --require-hashes -r requirements/dev.txt` in a
 fresh venv gives you exactly CI's environment. Dependabot keeps the locks current through its `uv`
 ecosystem, which regenerates them with the same flags.

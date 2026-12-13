@@ -16,7 +16,7 @@ This is a small volunteer project: expect a reply in days, not hours.
 ## What GamGUI is, for threat-modelling purposes
 
 GamGUI is a **local, single-operator desktop app**. It runs a FastAPI server bound to `127.0.0.1`
-on a random port, gated by a per-launch token, and displays it in a native WKWebView window. (Without
+on a random port, gated by a per-launch token, and displays it in a native window (WKWebView on macOS, WebView2 on Windows). (Without
 pywebview it can instead be opened in a normal browser — a developer fallback with a known weakness,
 below; the packaged `.app` never uses it.) There is no hosted service, no multi-tenancy, and no
 remote users. Nothing is sent anywhere except to Google, by the bundled `gam` binary — and, when a
@@ -49,7 +49,8 @@ The stakes are nonetheless high, because of what the app can reach:
 These are deliberate and load-bearing. A change that breaks one is a bug, and several have tests
 guarding them:
 
-- **Credentials live in the macOS Keychain.** GAM's plaintext files are materialized into a `0700`
+- **Credentials live in the macOS Keychain** (on the experimental
+  Windows build, DPAPI-encrypted files; see *Known limitations*). GAM's plaintext files are materialized into a `0700`
   directory (files `0600`) only for the duration of a single `gam` call, then wiped — including via
   an `atexit` hook and an owner-PID marker, so quitting mid-call does not strand them on disk; a
   quit that cancels a call in flight also kills its `gam` process.
@@ -57,7 +58,7 @@ guarding them:
   input is always a single list element and is never string-interpolated into a command.
 - **The launch environment can't steer `gam`.** It inherits only an allowlisted set of variables
   (no `DYLD_*`, no `PYTHON*`); the packaged app always runs its bundled `gam`, ignoring the
-  `GAMGUI_GAM_BINARY` development override; and the app and `gam` are signed with the hardened
+  `GAMGUI_GAM_BINARY` development override; and on macOS the app and `gam` are signed with the hardened
   runtime, so dyld ignores injected `DYLD_*` variables.
 - **Every mutation goes through the guard and is audited.** `guard.evaluate()` classifies risk and
   resolves the concrete affected set for a preview; for a destructive change, or any change to many
@@ -108,10 +109,10 @@ guarding them:
   and members, rows, fields and the unpacked total are all capped. What it read (names and addresses of teachers and
   students, and who is in which class) is kept by `core/roster_store.py` as one SQLite file per domain, `0600` in a
   `0700` folder under the app's data folder, for 14 days, and deleted on **Purge**. Deleting a file on an SSD doesn't
-  overwrite it; FileVault is what protects it at rest. GamGUI never sends it anywhere and never writes to Classroom. The change list it hands over (a ZIP the operator
+  overwrite it; FileVault (BitLocker on Windows) is what protects it at rest. GamGUI never sends it anywhere and never writes to Classroom. The change list it hands over (a ZIP the operator
   downloads) holds the same people's addresses, and the GAM files in it run outside GamGUI's guard and audit log; the page
   says so before the download.
-- **A scheduled audit run keeps its last runs' tables on this Mac.** An audit run (or a named report run there) given a
+- **A scheduled audit run keeps its last runs' tables on this computer.** An audit run (or a named report run there) given a
   schedule keeps the tables of its
   last runs, so the next run can say what changed: a count the operator picks per run (5 unless changed, at most 12), and
   no table over 50,000 rows. Those tables are the domain's own data: names and addresses, licences, shared drive members,
@@ -120,7 +121,7 @@ guarding them:
   lowered, the run is no longer scheduled, on **Delete the kept runs**, or when Setup removes the domain. Runs kept for a
   report this GAM version can no longer run stay listed on Audit runs, where they can still be deleted. The run's screen
   says this beside the schedule. A schedule only says a run is due: nothing runs unattended, writes, reads something
-  sensitive or exports to a Sheet. Deleting a file on an SSD doesn't overwrite it; FileVault is what protects it at rest.
+  sensitive or exports to a Sheet. Deleting a file on an SSD doesn't overwrite it; FileVault (BitLocker on Windows) is what protects it at rest.
 - **The vendored `gam` binary is checksum-pinned and verified fail-closed.** An asset with no
   committed pin is refused, not installed. `scripts/bump_gam.py` writes a new pin only after
   `gh attestation verify` shows the asset was built by GAM-team/GAM's release workflow
@@ -151,7 +152,7 @@ Accepted and documented rather than fixed; reports that only restate these will 
   visits receives the token cookie and can then drive GamGUI from outside the browser. Browser mode is
   a developer fallback for when pywebview is not installed, and it prints a warning saying so; the
   packaged `.app` bundles pywebview and refuses to fall back. Use the native window for real work —
-  its WKWebView keeps a cookie store of its own.
+  its web view keeps a cookie store of its own.
 - **During a `gam` call, the credentials are readable by your other processes.** The `0700`
   directory keeps other *users* out, not other processes running as you: for the length of the call,
   any same-user process can read the plaintext files. The wipe keeps that window short; it does not
@@ -186,7 +187,8 @@ python.org install — are never used, so a machine-wide scanner's CPython CVEs 
 GamGUI (triaged 2026-09-25: none of a 16-CVE report applied to 3.14.6 or GAM's 3.14.7). To check a
 CPython CVE: `.venv/bin/python --version` and `gam version`, then the CVE's fixed versions. After a
 CPython security release, rebuild `.venv` from the new python.org 3.14.x (`make setup`) and run
-`make app`; GAM's own interpreter moves with a GAM bump.
+`make app`; GAM's own interpreter moves with a GAM bump. The Windows zip freezes the Python 3.14.x that CI's `windows-build` job
+sets up, so it moves with the next CI run.
 
 ## Using it safely
 

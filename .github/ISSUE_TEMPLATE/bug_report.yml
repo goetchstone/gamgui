@@ -59,8 +59,8 @@ body:
   - type: input
     id: commit
     attributes:
-      label: GamGUI commit
-      description: "`git rev-parse --short HEAD` in the checkout you built from."
+      label: GamGUI version or commit
+      description: "The release's version, or `git rev-parse --short HEAD` in the checkout you built from."
     validations:
       required: true
   - type: input
@@ -71,13 +71,15 @@ body:
   - type: input
     id: macos
     attributes:
-      label: macOS version
-      placeholder: "26.1"
+      label: macOS or Windows version
+      placeholder: "macOS 26.1, or Windows 11 24H2"
   - type: dropdown
     id: runs-as
     attributes:
       label: How you run it
       options:
+        - A release download (Mac)
+        - The Windows zip (experimental)
         - The built app (make app)
         - make run
         - In a browser (dev fallback)

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Two things shape what gets built: GamGUI is **macOS-only by design**, and every new
+        Two things shape what gets built: GamGUI is **macOS first** (Windows is an experimental build; no Linux), and every new
         *write* is added deliberately — a preview, the confirm guard, an audit line, and a live
         run on a throwaway account before it is trusted. Reads are cheap; the Builder already runs
         most of GAM's read commands. [ROADMAP.md](https://github.com/goetchstone/gamgui/blob/main/ROADMAP.md)

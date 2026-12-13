@@ -98,7 +98,7 @@ here economically"):
 
 ## Scope
 
-11. **macOS-only is deliberate** — keep platform specifics (window, Keychain,
-    codesigning, `.app`) in the shell, not in `core/`. Don't pitch/build
-    Windows/Linux. Never run a real-tenant mutation without explicit
+11. **macOS first; Windows is experimental** — keep platform specifics in the
+    shell, `core/fsys.py` (file calls) or the vault backend (secrets), not in
+    `core/` callers. Don't pitch Windows; don't build Linux. Never run a real-tenant mutation without explicit
     per-action permission; verify destructive commands on a throwaway first.
