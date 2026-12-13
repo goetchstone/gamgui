@@ -18,7 +18,8 @@ Taking part here is under the [code of conduct](CODE_OF_CONDUCT.md). Questions g
 goes where — and issues use the forms on **New issue**: a bug, a feature request, or *I tried it on a
 real domain* when you've run something against a real domain (two minutes; Classroom reports are the most wanted). A pull request fills in the
 template's checklist, and the `main` rulesets require CI to pass before it merges: `ci-ok` (tests on
-macOS and Linux, lint, accessibility, the GAM compatibility check, the app build, fuzzing), CodeQL,
+macOS and Linux, the Windows tests and build, lint, accessibility, the GAM compatibility check, the app build,
+fuzzing), CodeQL,
 dependency review and the PR rules (below).
 
 ## Rules, and what enforces each
@@ -37,7 +38,7 @@ same app in Swift, keeps the same rules where they apply to it, with its own hom
 | Every write goes preview → `guard.enforce()` in its route → `_run_write` (audited); none runs on a bare POST | `tests/test_write_routes_guarded.py` |
 | Only a confidently read-only command becomes runnable on its own; a write is curated by hand | `tests/test_builder.py` (the promotion boundary) |
 | The mock `gam` fails the way GAM does, and every argv the suite sends is a shape GAM's grammar takes | `gam-compat` (the end-of-session argv sweep, on the pinned GAM) |
-| Credentials live in the Keychain only, and the per-call copy is wiped | `tests/test_vault.py`, `tests/test_ephemeral.py`; secret scanning with push protection |
+| Credentials live in the Keychain only (DPAPI files on Windows), and the per-call copy is wiped | `tests/test_vault.py`, `tests/test_dpapi_vault.py`, `tests/test_ephemeral.py`; secret scanning with push protection |
 | The loopback server refuses another origin; scripts are same-origin files, never inline | `tests/test_server_security.py` |
 | No `\| tojson` inside a double-quoted HTML attribute | `tests/test_template_safety.py` |
 | A read that failed or stopped short is never an answer ("none", "not found") | review, and a test on the failing exit for any read that drives a decision |
@@ -76,7 +77,8 @@ make run          # launches the app
 
 You do **not** need the GAM binary or any Google credentials to run the tests — the suite drives a
 mock `gam` (`tests/fixtures/mock_gam.sh`) and an in-memory Keychain, so it is fully offline and runs
-in CI on macOS and Linux.
+in CI on macOS and Linux. On Windows the mock can't run (it's a shell script), so CI runs the Windows-specific tests
+there; `pytest --windows-fs` runs the same Windows code paths on a Mac.
 
 To look at a screen without a tenant, `.venv/bin/python scripts/preview_mock.py` serves the app at
 <http://127.0.0.1:8766/?token=t> on the same mock `gam`, an in-memory Keychain and made-up
@@ -186,7 +188,7 @@ locks must agree on every shared pin — `tests/test_locks.py` checks), then the
 3. commit the `.in` and `.txt` together.
 
 The locks are made with `uv pip compile --universal` rather than pip-tools because one file then
-installs on Linux and macOS across Python 3.10–3.14 (`pip-compile` locks for the interpreter it runs
+installs on Linux, macOS and Windows across Python 3.10–3.14 (`pip-compile` locks for the interpreter it runs
 on, and would need a file per CI job). `pip install --require-hashes -r requirements/dev.txt` in a
 fresh venv gives you exactly CI's environment. Dependabot keeps the locks current through its `uv`
 ecosystem, which regenerates them with the same flags.

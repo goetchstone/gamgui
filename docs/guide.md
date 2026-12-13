@@ -1,8 +1,8 @@
 # Using GamGUI
 
 A task guide for the Google Workspace admin who runs GamGUI day to day. It says where each task
-lives, what to check before you start, and what to check afterwards. Building the app is in the
-[README](../README.md#build-from-source); this page starts once it opens.
+lives, what to check before you start, and what to check afterwards. Getting or building the app is in the
+[README](../README.md); this page starts once it opens.
 
 Two things hold everywhere:
 
@@ -25,8 +25,8 @@ Open **Setup** (every screen points you there until a domain is connected).
 1. **Your domain** — type your super-admin email; the primary domain fills itself in.
 2. **Import existing credentials** — if you already use GAM, GamGUI lists the GAM folders it found
    (`$GAMCFGDIR`, `~/.gam`) and which credential files each holds. Click **Import** on the right
-   one, or give a custom folder. The files are moved into the macOS Keychain. No GAM yet? **Show
-   setup commands** gives the exact Terminal commands to create them, then import the result.
+   one, or give a custom folder. The files are moved into the macOS Keychain (on Windows, an encrypted vault). No GAM yet? **Show
+   setup commands** gives the exact terminal commands to create them, then import the result.
 3. **Domain-Wide Delegation** — the one step Google makes you do by hand. Setup shows the service
    account's client ID and the scopes GamGUI uses, with Copy buttons. **Authorize in the Admin
    Console** opens Google with both filled in: sign in as a super admin, click **Authorize**, wait
@@ -52,8 +52,8 @@ Open **Setup** (every screen points you there until a domain is connected).
    the admin GamGUI acts as. Glance at it before any change. Click it for Setup: **Check access**
    runs the verify again for the connected domain (when a page says a scope isn't authorized, it
    re-checks the delegated scopes GamGUI's own commands use and links to authorize any that fail),
-   and with more than one domain in the Keychain you switch there instead (pick the active one to
-   check it). **Remove** deletes another domain's credentials from the Keychain, for one you no
+   and with more than one domain connected you switch there instead (pick the active one to
+   check it). **Remove** deletes another domain's stored credentials, for one you no
    longer use; to remove the active one, switch away from it first. Domains are stored lowercased,
    so `Example.com` and `example.com` are one domain (an import from before that may have listed
    both: remove the extra one).
@@ -64,9 +64,9 @@ Open **Setup** (every screen points you there until a domain is connected).
    stops: each run finishes the step in hand and does nothing after it. **Switch anyway** goes ahead.
    Templates and roles are shared by every domain.
 
-macOS asks for Keychain access the first time each credential is used. **Always Allow** sticks only
+On a Mac, macOS asks for Keychain access the first time each credential is used. **Always Allow** sticks only
 if the app is signed with a stable certificate — see
-[Stop the Keychain prompts](../README.md#stop-the-keychain-prompts).
+[Stop the Keychain prompts](../README.md#stop-the-keychain-prompts). Windows doesn't ask.
 
 ## Find a user
 
@@ -253,7 +253,7 @@ the class ID, class name, email and role (and a section and primary teacher, if 
 that way, and reads it when you click **Read with this map**. Name the map to save it for next term. A file it can't use is
 refused under the picker with what to export instead, and nothing is kept. One it can read shows its counts and the
 **Problems to fix in your SIS**, each kind with its cause and fix; **Issues CSV** gives your SIS team the rows. The
-roster is read on this Mac and kept here for 14 days; **Purge it now** deletes it sooner.
+roster is read on this computer and kept here for 14 days; **Purge it now** deletes it sooner.
 
 **Compare with Classroom** reads Classroom (it can take minutes on a district; you can keep working) and lists what would
 make Classroom match the roster: classes to create, rename or archive, teachers and students to add or remove, and owners
@@ -466,7 +466,7 @@ the move step reads as failed, and the copy step still runs. Not yet verified li
 ## Keep an incident
 1. Open **Incident**, then **Keep an incident**. Give it a title and how it came to light, and click **Keep this incident**. It takes the pull you just made, if any, or an export you pick.
 2. While it's open, each pull of the logs is saved to it. Add notes with their own time, which can be earlier than now.
-3. It stays on this Mac, and opens again after a restart without reading Google: the logs and **Read the logs** show what it has saved.
+3. It stays on this computer, and opens again after a restart without reading Google: the logs and **Read the logs** show what it has saved.
 
 ## Pull the incident logs
 1. Open **Incident**, then **Pull the logs**. Enter the people reported, or leave it empty for every account, and how far back to read.
@@ -524,7 +524,7 @@ they said. Each record names its domain; pick one under **Domain** to see only i
 from before the app named domains show as **Unknown**, never under a domain. Filter by action, target,
 domain or error text, tick **Failures only** to see what went wrong, and **Export
 CSV** for a record (the export takes the search and filter on the screen; clear them for the whole log). Passwords never appear in
-it. The log stays on this Mac; Google's own Admin console audit log is separate and worth checking
+it. The log stays on this computer; Google's own Admin console audit log is separate and worth checking
 for the changes that matter.
 
 Reading this screen never runs `gam`.

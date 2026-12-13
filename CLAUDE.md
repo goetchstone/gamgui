@@ -82,9 +82,11 @@ unproven until it has run against one — see the live-verification status in th
   operator. Read-only checks are fine (`scripts/acceptance.py` is the read-only pass).
 - Destructive/complex GAM commands must be verified live on a **throwaway** user/event/calendar
   before being relied on.
-- **macOS-only** is deliberate: don't build or pitch Windows/Linux support. But don't *foreclose* it
-  either — keep platform specifics in the shell (window, Keychain, codesigning, `.app`), not in
-  `core/`. Same framing for a free-text `gam` runner: not planned, not forbidden. See ROADMAP.md.
+- **macOS first; Windows is experimental** (operator's call, 2026-12-12): an unsigned zip CI builds
+  and tests, with no one maintaining it on real Windows. Don't break it, don't pitch it, and don't
+  build Linux. File calls that differ go through `core/fsys.py`, secrets through the vault's backend;
+  `pytest --windows-fs` runs the Windows paths on a Mac. Free-text `gam` runner: not planned, not
+  forbidden. See ROADMAP.md.
 - **Commits** happen when the operator asks, and every change reaches `main` through a pull request
   (since 2026-09-30): branch, push the branch, open the PR, merge once its required checks are green.
   Branch protection enforces it — `main` takes no direct push, the owner's included.

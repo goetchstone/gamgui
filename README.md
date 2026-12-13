@@ -49,6 +49,12 @@ Applications. It is signed with a Developer ID and notarized by Apple, for Apple
 later (the bundled GAM's floor). Check the zip against the `.sha256` beside it:
 `shasum -a 256 -c GamGUI-<version>-arm64.zip.sha256`.
 
+**On Windows (experimental):** CI builds an unsigned `GamGUI-<version>-windows-x86_64.zip` for Windows 10 and 11. It
+isn't on the releases page yet: take it from a `windows-build (experimental)` run's artifacts (kept 14 days). Unzip
+it anywhere and run `GamGUI.exe`. Windows will warn that the publisher is unknown (More info, then Run anyway). CI
+builds and tests it on every change, but no one maintains it on a real Windows machine, and credentials there are
+protected less well than on a Mac (see [Security model](#security-model)). Help is welcome.
+
 Or build it from source on your own Mac. It takes a few minutes and Python 3.10+ (macOS ships 3.9:
 `brew install python@3.13` first); no Google credentials are needed to build:
 
@@ -61,7 +67,7 @@ Details in [Build from source](#build-from-source).
 
 **Your first five minutes:**
 
-1. **Setup** imports an existing GAM install into the Keychain (or walks you through a new one), then
+1. **Setup** imports an existing GAM install into the Keychain (on Windows, an encrypted vault) or walks you through a new one, then
    shows the one step Google makes you do by hand — domain-wide delegation, with a pre-filled
    Admin-console link — and a **Verify**.
 2. Look around **Home**, **Users** and **Reports**. Reading never changes anything, and nothing in
@@ -100,7 +106,7 @@ and have only run offline: see
 
 - **Setup wizard** — either **import an existing GAM install** (it auto-detects `$GAMCFGDIR`,
   `~/.gam`, and its own setup dir, shows which credential files each one holds, and moves them into
-  the Keychain) or follow the guided fresh GAM project / OAuth flow; then the manual
+  the Keychain, or on Windows the encrypted vault) or follow the guided fresh GAM project / OAuth flow; then the manual
   domain-wide-delegation step — the scopes GamGUI uses and an Admin-console link with the client ID
   and scopes filled in, shown up front — and a verify. The domain is filled in from the admin email.
 - **Users** — a fast, cached list (search name, email, title, department or org unit; sort any
@@ -120,7 +126,7 @@ and have only run offline: see
 - **The incident's report** — each number with the list behind it, every step beside the record that shows it, and the review, exported as a PDF, Markdown, text and CSVs with the evidence and its SHA-256.
 - **What was left on the account** — computers, phones, apps and Apps Script projects in Check Account, with a computer blocked or the account taken off it from the same preview as the lock.
 - **Who it reached and where it started** — every address an attacker's email went to, who bounced and who's still to warn, with a CSV, read from the Gmail log; and the emails from outside before the attack, for you to say which started it.
-- **Kept incidents** — an incident's details, notes and every pull of the logs, kept on this Mac in `0600` files, so it opens again after a restart without reading Google.
+- **Kept incidents** — an incident's details, notes and every pull of the logs, kept on this computer in private files, so it opens again after a restart without reading Google.
 - **Incident logs** — pull every activity log an incident needs, by account and by the attacker's address, each read whole, oldest first, with CSV exports. **Read the logs** then says where each account stands, what's still to do and what the logs show, by rules in code.
 - **Incident** — check a compromised account for what an attacker changed (forwarding, filters, delegates, send-as addresses, the auto-reply,
   drafts, scheduled emails, recovery details, admin roles), and lock it from one preview with the address typed.
@@ -138,7 +144,7 @@ and have only run offline: see
   outside the domain, which Google won't move. The preview counts the files by owner first.
 - **Classroom** (school domains, read only) — find any class and see its teachers and students, a person's classes
   (with a warning at offboarding when a leaver owns some), and who may create classes. **Plan an import** reads your
-  SIS's roster export on this Mac (OneRoster 1.1 or 1.2, Clever's CSV files, or one spreadsheet you map by its
+  SIS's roster export on this computer (OneRoster 1.1 or 1.2, Clever's CSV files, or one spreadsheet you map by its
   columns), compares it with Classroom, and hands the change list over as a review sheet and numbered CSVs for
   `gam csv`. GamGUI itself never changes Classroom. Nothing here has run on a real school domain yet.
 - **Calendars** — find any shared calendar by name. The first time, click **Build index** on the
@@ -183,7 +189,7 @@ and have only run offline: see
   active organizer looks after), license usage (seats per license, seats on suspended accounts), Classroom (read only)
   and every admin's connected apps, suspended admins included. A run, or any of the named reports (run there too), can be
   given a **schedule** (daily, weekly or monthly,
-  per domain): it then says when it's due, on Home and on its own page, and keeps its last runs' tables on this Mac (a
+  per domain): it then says when it's due, on Home and on its own page, and keeps its last runs' tables on this computer (a
   count you pick, at most 12) to show what's new and what's gone since. Nothing runs on its own: you press Run.
 - **Audit viewer** — every guarded write, searchable with a failures-only filter and CSV export.
 - **Jobs tray** — every one-step change since launch, and every background run (signatures, bulk department, onboarding CSV, offboarding,
@@ -324,7 +330,7 @@ step.
   GAM's own calls to Google (the fonts and scripts are bundled too). The
   UI is served by a loopback-only local server on a random port, gated by a per-launch token (see
   [Security model](#security-model)).
-- **Secure** — secrets live in the macOS Keychain; GAM's plaintext credential files are
+- **Secure** — secrets live in the macOS Keychain (on Windows, DPAPI-encrypted files); GAM's plaintext credential files are
   materialized into a locked-down temporary directory only for the duration of each `gam`
   invocation, then wiped. ([details](#security-model))
 - **Easy but powerful** — form/table UI for the common painful tasks, full GAM power underneath.
@@ -343,7 +349,7 @@ HTMX views → FastAPI routes → Services → Connector protocol → GAMConnect
                                               → SecretsVault (Keychain) + EphemeralConfig (temp GAMCFGDIR)
 ```
 
-Wrapped in a `pywebview` native window (WKWebView). See [CONTRIBUTING.md](CONTRIBUTING.md) for the
+Wrapped in a `pywebview` native window (WKWebView on macOS, WebView2 on Windows). See [CONTRIBUTING.md](CONTRIBUTING.md) for the
 layout and conventions, and [docs/builder-commands.md](docs/builder-commands.md) for the Builder
 catalog.
 
@@ -362,6 +368,27 @@ domain and `oauth2.txt` is effectively an admin password, so GamGUI:
    interrupted write as such), and an owner-PID marker so a later run can collect a
    directory whose owning process is gone;
 4. writes refreshed OAuth tokens back to the Keychain.
+
+On Windows there is no Keychain, and Credential Manager can't hold a service-account key, so the credentials are
+encrypted with DPAPI to your Windows account and kept under `%LOCALAPPDATA%\GamGUI\vault`. Another Windows user can't
+read them, but any program running as you can, without a prompt. Windows has no mode bits either, so the temporary
+plaintext folder is protected only by your user folder's permissions.
+
+### Recommended setup
+
+The standard GAM setup works, and it's what most people run. If you want a stolen laptop or a compromised account to
+cost less:
+
+- **Keep the service-account key on a YubiKey.** GAM can create the key on the device, so it never exists as a file
+  (`gam yubikey resetpiv`, then `gam rotate sakey yubikey ...`). Delete the old key afterwards with
+  `gam delete sakeys`.
+- **Use a dedicated admin account for GAM**, with only the admin roles you need.
+- **Keep the delegated scopes to the ones the setup screen lists**, and delete service-account keys you no longer
+  use (`gam show sakeys` lists them).
+- **Know the kill switch:** delete the service-account key in Google Cloud and revoke GAM's token for the admin
+  account. That cuts off a stolen copy within minutes.
+
+The YubiKey setup hasn't been tried with GamGUI yet; try it on your own domain before relying on it.
 
 Beyond the credentials themselves:
 
@@ -383,7 +410,8 @@ Beyond the credentials themselves:
 ## Build from source
 
 Requirements: **Python 3.10+** and **macOS** (to run the native window; the test suite itself runs on
-Linux too). No Google credentials are needed to build or test.
+Linux too). No Google credentials are needed to build or test. The experimental Windows zip is built on Windows with
+`python scripts/build_windows.py`; CI's `windows-build` job does this on every change.
 
 ```bash
 git clone <repo-url> && cd gamgui
@@ -484,7 +512,7 @@ GamGUI pins a tested GAM7 version — `EXPECTED_GAM_VERSION` in `gamgui/core/gam
   every argv it sent the mock `gam` against that reference. A non-blocking `gam-latest-preview` job
   runs the sub-command check against the *newest* GAM as an early warning.
 - **Runtime self-check** — if the running `gam` differs from the tested version (e.g. a
-  `GAMGUI_GAM_BINARY` override in a source checkout; the packaged `.app` ignores it), the setup
+  `GAMGUI_GAM_BINARY` override in a source checkout; the packaged app ignores it), the setup
   screen shows a soft warning. It never blocks.
 
 **To bump GAM:** the weekly workflow usually opens the PR for you. To do it by hand — or to understand
@@ -518,7 +546,8 @@ build you intend to run against a real domain.
 `pytest` is fully offline (mock gam + in-memory Keychain). CI runs it on Ubuntu and macOS across
 Python 3.10, 3.12, and 3.14 — the macOS 3.14 run under a line-coverage floor (90%, `make cov`) — and
 runs `ruff check` and `mypy` once. It also builds the `.app` from the pinned GAM (ad-hoc signed) and
-smoke-checks the bundle without launching it; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+smoke-checks the bundle without launching it, and on Windows runs the Windows-specific tests and builds the
+experimental zip; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 **Static analysis.** CodeQL runs on every push and PR to `main`, plus weekly, over both the Python
 code and the workflows themselves — configured in-tree so it is reviewable rather than hidden in
