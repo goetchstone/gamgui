@@ -19,7 +19,7 @@ import os
 import sys
 from typing import Callable, Dict, Optional, Protocol, Tuple
 
-from .. import clock
+from .. import clock, fsys
 
 # Logical credential name -> the filename GAM expects inside GAMCFGDIR.
 FILENAMES: Dict[str, str] = {
@@ -113,6 +113,12 @@ class _KeyringBackend:
             if exc.__cause__ is None and self._keyring.get_password(service, username) is None:
                 return
             raise
+
+
+def store_name(start: bool = False) -> str:
+    """What the screens call the place credentials are kept: the Keychain on macOS, the encrypted vault on Windows."""
+    name = "the encrypted vault" if fsys.windows() else "the Keychain"
+    return name[0].upper() + name[1:] if start else name
 
 
 def _default_backend() -> VaultBackend:

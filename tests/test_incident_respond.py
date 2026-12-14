@@ -1,4 +1,4 @@
-"""Respond (back-port plan E5): where each account stands, what's still to do with a button on each item, and what's done, from the logs, the audit log or the operator's word. Reads and this Mac only.
+"""Respond (back-port plan E5): where each account stands, what's still to do with a button on each item, and what's done, from the logs, the audit log or the operator's word. Reads and this computer only.
 Ported from SwiftGamGui's KnownSignInStoreTests, NobodyHasStoreTests and PhishingChangesTests' audit reading."""
 
 from __future__ import annotations

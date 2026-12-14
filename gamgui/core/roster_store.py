@@ -1,4 +1,4 @@
-"""The roster snapshot kept on this Mac (plan 2026-11-11, C2.5).
+"""The roster snapshot kept on this computer (plan 2026-11-11, C2.5).
 
 A snapshot is student data: names and addresses of every teacher and student in a district, and who is in which class.
 So it is kept the way this app keeps anything sensitive on disk (SECURITY.md):

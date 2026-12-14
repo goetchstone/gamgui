@@ -1,4 +1,4 @@
-"""Incidents kept on this Mac, so one survives the app restarting or being rebuilt and can be picked up after the fact.
+"""Incidents kept on this computer, so one survives the app restarting or being rebuilt and can be picked up after the fact.
 
 Each is a folder in ``root`` named by its ID, holding ``incident.json`` (what only a person can say: a title, when it was opened and by whom, how it was reported, notes, the
 warnings picked, the review) and ``evidence/``: one folder per saved read of the logs, exactly as this app exports them, a CSV a log and ``about.txt``. Everything else is worked out

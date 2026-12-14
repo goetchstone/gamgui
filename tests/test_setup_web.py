@@ -10,9 +10,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from gamgui.core import fsys
 from gamgui.core.connectors.gam_connector import GAMConnector
 from gamgui.core.gam.runner import GAMRunner
-from gamgui.core.secrets.vault import InMemoryBackend, SecretsVault
+from gamgui.core.secrets.vault import InMemoryBackend, SecretsVault, store_name
 from gamgui.core.setup import SetupService, _root_is_sane
 from gamgui.web.server import AppState, create_app
 
@@ -554,7 +555,7 @@ def test_an_unreadable_credential_file_does_not_500(ctx):
 @pytest.mark.parametrize(
     "exc, fragment",
     [
-        (PermissionError(13, "Permission denied"), "macOS refused access to that folder"),
+        (PermissionError(13, "Permission denied"), "refused access to that folder"),
         (OSError(5, "Input/output error"), "That folder could not be read"),
         (RuntimeError("Could not determine home directory."), "That folder could not be read"),
     ],
@@ -685,6 +686,15 @@ def test_fresh_shows_commands(ctx):
     assert 'data-action="copy"' in r.text  # each command has a copy button
 
 
+def test_on_windows_setup_names_command_prompt_and_the_vault(ctx, monkeypatch):
+    client = ctx[0]
+    monkeypatch.setattr(fsys, "windows", lambda: True)
+    page = client.get("/setup").text
+    assert "Command Prompt" in page and "encrypted vault" in page and "Keychain" not in page and "Terminal" not in page
+    r = client.post("/setup/fresh", data={"domain": "ex.com", "admin": "a@ex.com"})
+    assert "run in Command Prompt" in r.text and "set &#34;GAMCFGDIR=" in r.text and "export" not in r.text
+
+
 # --- U10b: the active tenant in the header, and an explicit pick among several ----------------------
 
 def _oauth2_for(admin: str) -> str:
@@ -810,7 +820,7 @@ def test_a_refused_keychain_delete_says_so_and_keeps_the_domain_listed(ctx, monk
         raise PasswordDeleteError("Can't delete password in keychain: (-25293)")
     monkeypatch.setattr(vault, "clear_domain", refuse)
     r = client.post("/setup/remove", data={"remove": "example.org"})
-    assert "The Keychain refused" in r.text and 'role="alert"' in r.text
+    assert f"{store_name(start=True)} refused" in r.text and 'role="alert"' in r.text
     assert vault.list_domains() == ["example.com", "example.org"]
     rec = state.connector.audit.tail()[-1]                           # part of the set may be gone: recorded
     assert (rec["action"], rec["target"], rec["ok"]) == ("remove_domain", "example.org", False)
@@ -828,7 +838,7 @@ def test_a_failed_case_probe_says_the_keychain_refused_and_removes_nothing(ctx, 
         raise KeyringLocked("Can't store password on keychain")
     monkeypatch.setattr(vault, "folds_case", locked)
     r = client.post("/setup/remove", data={"remove": "Example.com"})
-    assert "The Keychain refused the change" in r.text and "stays listed" in r.text
+    assert f"{store_name(start=True)} refused the change" in r.text and "stays listed" in r.text
     assert vault.list_domains() == ["Example.com", "example.com"]
     assert vault.backend.get_password("gamgui:Example.com", "oauth2service") is not None
 

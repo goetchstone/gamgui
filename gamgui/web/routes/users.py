@@ -242,7 +242,7 @@ async def set_signature(
             raise
     except OSError as exc:
         logger.warning("keeping a signature copy failed", exc_info=exc)
-        return error_partial(request, "Couldn't keep a copy of their current signature on this Mac, so it wasn't replaced.")
+        return error_partial(request, "Couldn't keep a copy of their current signature on this computer, so it wasn't replaced.")
     try:
         result = await conn.set_signature(email, signature, html=(html == "on"))
     finally:

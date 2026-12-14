@@ -1,6 +1,6 @@
-"""What's kept on this Mac beside the incidents, true of any of them: the sign-ins marked as the person's own ("That was them"), and the emails Phishing's Find showed nobody here has.
+"""What's kept on this computer beside the incidents, true of any of them: the sign-ins marked as the person's own ("That was them"), and the emails Phishing's Find showed nobody here has.
 
-Reads and this Mac only. A read is never audited, so what Find showed is kept here; a mark is the operator's word about their own domain. Each is one `0600` file beside the incidents, read and
+Reads and this computer only. A read is never audited, so what Find showed is kept here; a mark is the operator's word about their own domain. Each is one `0600` file beside the incidents, read and
 written by descriptor, whole or not at all. A file holding anything else is moved aside and said, never saved over. Runbook: docs/domains/incident.md.
 """
 
@@ -112,7 +112,7 @@ def _mark(domain: str, account: str, address: str, note: str, at: datetime) -> O
 
 
 class KnownSignIns:
-    """The marks on this Mac, newest first."""
+    """The marks on this computer, newest first."""
 
     def __init__(self, root: Optional[Path] = None) -> None:
         self.root = Path(root) if root else default_root()

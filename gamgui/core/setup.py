@@ -30,7 +30,7 @@ from .gam.commands import EXPECTED_GAM_VERSION, GAMCommands
 from .gam.errors import GAMError
 from .gam.runner import GAMRunner
 from .secrets.ephemeral import app_runtime_dir
-from .secrets.vault import FILENAMES, SecretsVault
+from .secrets.vault import FILENAMES, SecretsVault, store_name
 
 _WIPE_CHUNK = 1 << 16
 
@@ -703,7 +703,7 @@ class SetupService:
                 f"That folder is outside the places GamGUI can import credentials from: {p} — "
                 "move it under your home folder (that always works). Alternatively GamGUI also "
                 "accepts $GAMCFGDIR, but only when it is launched from the same terminal session "
-                "that exported it — opened from Finder, the app does not see shell variables."
+                "that set it — opened from Finder or File Explorer, the app does not see shell variables."
             )
         if not p.exists():
             raise ValueError(f"No such folder: {p}")
@@ -814,7 +814,7 @@ class SetupService:
         the domain stays listed so Remove can be tried again."""
         listed = self.vault.list_domains()
         if domain not in listed:
-            raise ValueError("No credentials for that domain in the Keychain.")
+            raise ValueError(f"No credentials for that domain in {store_name()}.")
         if domain == active:
             raise ValueError(f"{domain} is the active domain: switch to another first, then remove it.")
         # The active spelling counts though unlisted: verify lowercases, so on a store that folds case it
@@ -831,13 +831,13 @@ class SetupService:
                     f"Dropped from the list; its credentials are {twins[0]}'s and were kept.", twin=twins[0])
             else:
                 self.vault.clear_domain(domain, deleted=deleted)
-                removal = Removal("deleted", f"Removed {domain}: its credentials are deleted from the Keychain.",
-                                  "Credentials deleted from the Keychain.")
+                removal = Removal("deleted", f"Removed {domain}: its credentials are deleted from {store_name()}.",
+                                  f"Credentials deleted from {store_name()}.")
         except Exception as exc:
             gone = ", ".join(deleted) or "nothing"
             audit.record("remove_domain", connector="keychain", target=domain, ok=False,
                          extra={"error": str(exc), "deleted": deleted,
-                                "detail": f"The Keychain refused; deleted before it did: {gone}."}, domain=domain)
+                                "detail": f"{store_name(start=True)} refused; deleted before it did: {gone}."}, domain=domain)
             raise
         extra = {"outcome": removal.outcome, "detail": removal.detail}
         if removal.twin:
@@ -872,12 +872,13 @@ class SetupService:
 
     # --- fresh-setup guidance ----------------------------------------------------------
     def setup_commands(self, admin: str, cfgdir: Optional[Path] = None) -> Dict[str, object]:
-        """The exact commands to run in Terminal for a fresh GAM authorization."""
+        """The exact commands to run in Terminal (Command Prompt on Windows) for a fresh GAM authorization."""
         cfgdir = Path(cfgdir) if cfgdir else self.managed_setup_dir()
         gam = str(self.runner.gam_binary)
         return {
             "cfgdir": str(cfgdir),
-            "env": f'export GAMCFGDIR="{cfgdir}"',
+            # Command Prompt sets a variable with `set`; the quoted gam lines below run there as they are.
+            "env": f'set "GAMCFGDIR={cfgdir}"' if fsys.windows() else f'export GAMCFGDIR="{cfgdir}"',
             # Canonical GAM7 order. `create project` takes the admin; `oauth create`
             # (browser sign-in) and `create svcacct` take no positional admin.
             "commands": [
@@ -934,7 +935,7 @@ def _check_result(out: str, exited_ok: bool = True) -> VerifyResult:
     elif checks_failed:
         summary = (f"GAM's service-account check failed: {'; '.join(checks_failed)}. A rejected key means the "
                    "service account's key was deleted or rotated — import a current one; a failed clock check "
-                   "means this Mac's time is off. Then verify again.")
+                   "means this computer's clock is off. Then verify again.")
         return VerifyResult(ok=False, summary=summary, lines=lines, raw=out, auth_url="")
     elif "FAIL" in scopes:
         summary = (f"Domain-Wide Delegation isn't authorized for {scopes.count('FAIL')} of {len(scopes)} "

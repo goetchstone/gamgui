@@ -9,7 +9,7 @@
     <h1 class="mt-2 font-serif text-3xl text-brand-black tracking-tight">Connect Google Workspace</h1>
     <p class="text-brand-blueink mt-2 text-[15px] max-w-2xl">
       Point the console at your GAM credentials. If you already run GAM, import its config; otherwise
-      follow the guided steps. Credentials are stored in your macOS Keychain.
+      follow the guided steps. Credentials are stored in {% if on_windows() %}an encrypted vault only your Windows account can read{% else %}your macOS Keychain{% endif %}.
     </p>
   </div>
 
@@ -48,7 +48,7 @@
   <!-- path A: import existing -->
   <div class="rounded-2xl border border-brand-gray/40 bg-brand-white p-6 shadow-sm">
     <h2 class="eyebrow text-brand-grayink">Import existing credentials</h2>
-    <p class="text-sm text-brand-blueink mt-2">Found these GAM config folders. Import one into the Keychain.</p>
+    <p class="text-sm text-brand-blueink mt-2">Found these GAM config folders. Import one into {{ credential_store() }}.</p>
     <div class="mt-4 space-y-3">
       {% for d in candidate_dirs %}
         <div class="flex items-center gap-3 rounded-xl border {{ 'border-brand-blue/50' if d.has_required else 'border-brand-gray/40' }} px-4 py-3">
@@ -85,7 +85,7 @@
   <!-- path B: fresh -->
   <div class="rounded-2xl border border-dashed border-brand-gray/60 p-6">
     <h2 class="eyebrow text-brand-grayink">No credentials yet?</h2>
-    <p class="text-sm text-brand-blueink mt-2">Generate them fresh. We'll give you the exact commands to run in Terminal.</p>
+    <p class="text-sm text-brand-blueink mt-2">Generate them fresh. We'll give you the exact commands to run in {{ 'Command Prompt' if on_windows() else 'Terminal' }}.</p>
     <button class="mt-4 inline-flex items-center rounded-lg border border-brand-blue/60 px-3.5 py-2 text-sm font-medium text-brand-blueink hover:bg-brand-blue/5 transition-colors"
             hx-post="/setup/fresh" hx-target="#wizard-next" hx-swap="innerHTML"
             hx-include="[name='domain'],[name='admin']">Show setup commands</button>

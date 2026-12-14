@@ -79,19 +79,19 @@ LOCAL_ONLY = {
     "/setup/import", "/setup/fresh", "/setup/verify", "/setup/switch", "/setup/remove",
     "/calendars/index/rebuild", "/reports/connected-apps/read", "/reports/mail-review/read", "/jobs/stop",
     "/incident/check", "/incident/logs/pull", "/incident/logs/rest",   # reads only
-    # A kept incident: a person's words and saved reads, on this Mac. Nothing reaches Google.
+    # A kept incident: a person's words and saved reads, on this computer. Nothing reaches Google.
     "/incident/kept/new", "/incident/kept/open", "/incident/kept/close", "/incident/kept/details", "/incident/kept/note", "/incident/kept/import",
-    # The operator's word about what the logs show, on this Mac. And a read of the logs again.
+    # The operator's word about what the logs show, on this computer. And a read of the logs again.
     "/incident/logs/theirs", "/incident/logs/unmark", "/incident/logs/tick", "/incident/logs/untick", "/incident/logs/again", "/incident/logs/warning", "/incident/logs/unwarning", "/incident/logs/phish", "/incident/report/review", "/incident/report/export",
     "/phishing/find", "/phishing/recipients",      # two reads, and one: GAM's dry run changes nothing without doit
     "/lifecycle/templates/save", "/lifecycle/templates/delete", "/lifecycle/templates/default",
-    # A SIS roster export read and kept on this Mac, or deleted from it (plan 2026-11-11 C2). Nothing reaches Google.
+    # A SIS roster export read and kept on this computer, or deleted from it (plan 2026-11-11 C2). Nothing reaches Google.
     "/classroom/import/upload", "/classroom/import/purge",
     # A spreadsheet held in memory while its columns are mapped, then read and kept like an export; a map saved by name.
     "/classroom/import/map/preview", "/classroom/import/map/read", "/classroom/import/map/delete", "/classroom/import/map/cancel",
     "/classroom/import/compare",   # reads Classroom only: the change list is never applied (plan 2026-11-11 E2)
     "/reports/runs/start",   # an audit run (plan F3): reads only, its tables kept in memory; its one write is the Inactive preview
-    # A run's schedule, and the tables its runs kept on this Mac (plan F7a): saved or deleted here. Nothing runs, nothing reaches Google.
+    # A run's schedule, and the tables its runs kept on this computer (plan F7a): saved or deleted here. Nothing runs, nothing reaches Google.
     "/reports/runs/schedule", "/reports/runs/kept/delete",
 }
 # Single-target LOW writes: one account/calendar, reversible, and guard.evaluate asks no confirmation

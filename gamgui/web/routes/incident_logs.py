@@ -409,7 +409,7 @@ async def reading(request: Request, part: str = "") -> HTMLResponse:
 @router.post("/theirs", response_class=HTMLResponse)
 async def mark_theirs(request: Request, account: Annotated[str, Form()] = "", address: Annotated[str, Form()] = "", note: Annotated[str, Form()] = "",
                       part: Annotated[str, Form()] = "") -> HTMLResponse:
-    """A sign-in Google marked that was the person's own: their word, on this Mac, shown with its note and undone from there."""
+    """A sign-in Google marked that was the person's own: their word, on this computer, shown with its note and undone from there."""
     st = request.app.state.gamgui
     if st.connector is None:
         return error_partial(request, NOT_CONNECTED)

@@ -63,7 +63,7 @@ DOMAIN = "example.com"
 
 # --- the operator's real data is off limits ---
 # A store that isn't handed a path (RunbookStore(), SignatureStore(), AuditLog(), a runner with no
-# base_dir, AppState.create) falls back to app_data_dir() — on this Mac the operator's real
+# base_dir, AppState.create) falls back to app_data_dir() — on this computer the operator's real
 # ~/Library/Application Support/GamGUI, holding their roles, templates and audit log. A web fixture that
 # forgot one read their real onboarding roles and could append to their real audit.jsonl. So every test
 # runs with HOME pointed at its own temp dir (`_hermetic_home`), and an audit hook refuses — and fails

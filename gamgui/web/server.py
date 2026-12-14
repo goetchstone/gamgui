@@ -31,11 +31,11 @@ from ..core.connectors.gam_connector import GAMConnector
 from ..core.gam.runner import GAMRunner
 from ..core.roster_store import RosterStore
 from ..core.secrets.ephemeral import sweep_stale_configs
-from ..core.secrets.vault import SecretsVault
+from ..core.secrets.vault import SecretsVault, store_name
 from ..core.usercache import UserCache
 from .jobs import ONE_STEP, tray, watch_writes
 from .previews import Previews
-from ..core import clock
+from ..core import clock, fsys
 
 _WEB_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=str(_WEB_DIR / "templates"))
@@ -105,6 +105,8 @@ TEMPLATES.env.filters["ago"] = ago
 TEMPLATES.env.filters["cell"] = cell
 TEMPLATES.env.globals["jobs_tray"] = _jobs_tray
 TEMPLATES.env.globals["active_tenant"] = _active_tenant
+TEMPLATES.env.globals["credential_store"] = store_name
+TEMPLATES.env.globals["on_windows"] = lambda: fsys.windows()   # looked up each time, so a test can switch it
 # The header's screens, in order (base.html's nav); a switch from the domain menu reloads the one it was on (routes/setup).
 SCREENS = (("/", "Home"), ("/users", "Users"), ("/groups", "Groups"), ("/signatures", "Signatures"),
            ("/calendars", "Calendars"), ("/classroom", "Classroom"), ("/builder", "Builder"), ("/onboard", "Onboard"),
@@ -169,7 +171,7 @@ class AppState:
     sig_templates: object = None  # saved HTML signature templates (lazy-loaded by the signatures route)
     signature_backups: object = None  # each run's replaced signatures, kept for Put Back (roadmap 4.1; lazy, _common)
     schedules: object = None   # each domain's audit-run schedules (plan F7a; lazy: _common.schedule_stores)
-    kept_runs: object = None   # the tables of a scheduled run's last runs, kept on this Mac (F7a; lazy, with it)
+    kept_runs: object = None   # the tables of a scheduled run's last runs, kept on this computer (F7a; lazy, with it)
     offboard_templates: object = None  # saved offboarding routines (lazy-loaded by the lifecycle route)
     incident_store: object = None      # the incidents kept here (lazy: routes/_common.incident_store)
     roster_store: Optional[RosterStore] = None   # the SIS roster kept per domain (Classroom import, plan 2026-11-11 C2)

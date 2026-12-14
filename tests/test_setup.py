@@ -12,7 +12,7 @@ from gamgui.core import fsys
 from gamgui.core import setup as setup_mod
 from gamgui.core.gam.commands import EXPECTED_GAM_VERSION
 from gamgui.core.gam.runner import GAMRunner
-from gamgui.core.secrets.vault import FILENAMES, InMemoryBackend, SecretsVault
+from gamgui.core.secrets.vault import FILENAMES, InMemoryBackend, SecretsVault, store_name
 from gamgui.core.setup import (
     ADMIN_CONSOLE_DWD_URL,
     OPTIONAL_DWD_SCOPES,
@@ -523,6 +523,21 @@ def test_setup_commands_shape(tmp_path):
     # oauth create (writes oauth2.txt) must come before svcacct
     order = [i for i, c in enumerate(cmds) if "oauth create" in c or "create svcacct" in c]
     assert cmds[order[0]].endswith("oauth create")
+
+
+@pytest.mark.parametrize("on_windows, env", [(False, 'export GAMCFGDIR="{}"'), (True, 'set "GAMCFGDIR={}"')])
+def test_setup_commands_set_the_folder_in_the_platform_s_shell(tmp_path, monkeypatch, on_windows, env):
+    """`export` fails in Command Prompt, so on Windows the first line was one a reader couldn't run."""
+    monkeypatch.setattr(fsys, "windows", lambda: on_windows)
+    info = _svc(SecretsVault(InMemoryBackend()), tmp_path).setup_commands("admin@ex.com", tmp_path / "cfg")
+    assert info["env"] == env.format(tmp_path / "cfg")
+    assert info["commands"][0].startswith('"')   # the quoted gam path runs as it is in both shells
+
+
+@pytest.mark.parametrize("on_windows, name", [(False, "the Keychain"), (True, "the encrypted vault")])
+def test_the_screens_name_the_platform_s_credential_store(monkeypatch, on_windows, name):
+    monkeypatch.setattr(fsys, "windows", lambda: on_windows)
+    assert store_name() == name and store_name(start=True) == name[0].upper() + name[1:]
 
 
 def testparse_check_pulls_pass_fail():

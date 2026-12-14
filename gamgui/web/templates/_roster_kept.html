@@ -1,7 +1,7 @@
 {#- The kept roster (plan 2026-11-11 C2.4): its counts, its days, and its issues by kind, for the SIS team. -#}
 {% macro purge_form() -%}
 <form hx-post="/classroom/import/purge" hx-target="#roster-kept" hx-swap="innerHTML" hx-disabled-elt="find button"
-      hx-confirm="Delete the kept roster from this Mac now?">
+      hx-confirm="Delete the kept roster from this computer now?">
   <button type="submit" class="rounded-lg border border-brand-gray/60 px-3 py-1.5 text-xs font-medium text-brand-blueink hover:bg-red-50 hover:text-red-800">Purge it now</button>
   <span class="ml-2 text-[11px] text-brand-grayink">Otherwise it's deleted after {{ keep_days }} days.</span>
 </form>
@@ -10,7 +10,7 @@
 <div class="mb-3">{% with ok=False, message=upload_error %}{% include "_action_result.html" %}{% endwith %}</div>
 {% endif %}
 {% if purged is defined %}
-<p class="mb-3 text-sm text-brand-blueink" tabindex="-1" data-focus>{% if purged %}The kept roster was deleted from this Mac.{% else %}There was no roster kept to delete.{% endif %}</p>
+<p class="mb-3 text-sm text-brand-blueink" tabindex="-1" data-focus>{% if purged %}The kept roster was deleted from this computer.{% else %}There was no roster kept to delete.{% endif %}</p>
 {% endif %}
 {% if store_error %}
 <div>{% with ok=False, message=store_error %}{% include "_action_result.html" %}{% endwith %}</div>
@@ -20,7 +20,7 @@
 <div class="space-y-4">
   <div>
     <h2 class="font-serif text-xl text-brand-black"{% if just_read is defined %} tabindex="-1" data-focus{% endif %}>{{ "Read" if just_read is defined else "Kept" }}: {{ meta.label }}</h2>
-    <p class="text-xs text-brand-grayink">{{ meta.source }} · read {{ meta.imported_at | replace("T", " ") | replace("Z", " UTC") }} · deleted from this Mac on {{ meta.expires_at[:10] }}</p>
+    <p class="text-xs text-brand-grayink">{{ meta.source }} · read {{ meta.imported_at | replace("T", " ") | replace("Z", " UTC") }} · deleted from this computer on {{ meta.expires_at[:10] }}</p>
   </div>
   <dl class="grid grid-cols-3 gap-3 text-sm sm:grid-cols-7">
     {% for key, label in (("schools", "Schools"), ("terms", "Terms"), ("courses", "Courses"), ("classes", "Classes"), ("teachers", "Teachers"), ("students", "Students"), ("enrollments", "Enrolments")) %}
@@ -62,5 +62,5 @@
   {{ purge_form() }}
 </div>
 {% else %}
-<p class="text-sm text-brand-grayink">No roster is kept on this Mac. Choose your SIS's export to read it.</p>
+<p class="text-sm text-brand-grayink">No roster is kept on this computer. Choose your SIS's export to read it.</p>
 {% endif %}

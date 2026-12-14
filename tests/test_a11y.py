@@ -422,11 +422,11 @@ def _screens(p: Page, st):
     p.settle("/Saved: weekly/.test(document.querySelector('#run-license_usage')?.innerText ?? '')")
     yield "reports/runs/scheduled"
     p.click("#run-license_usage button", "Run again")
-    p.settle("/Kept on this Mac, as one/.test(document.querySelector('#run-license_usage')?.innerText ?? '')")
+    p.settle("/Kept on this computer, as one/.test(document.querySelector('#run-license_usage')?.innerText ?? '')")
     p.click("#run-license_usage button", "Run again")
     p.settle("/No change since/.test(document.querySelector('#run-license_usage')?.innerText ?? '')")
     p.click("#run-license_usage summary", "Schedule")
-    yield "reports/runs/kept"                      # what changed since, and the runs kept on this Mac
+    yield "reports/runs/kept"                      # what changed since, and the runs kept on this computer
     p.fill("#run-classroom_courses select[name=cadence]", "monthly")
     p.click("#run-classroom_courses button", "Save schedule")
     p.settle("/Saved: monthly/.test(document.querySelector('#run-classroom_courses')?.innerText ?? '')")
@@ -435,7 +435,7 @@ def _screens(p: Page, st):
     p.click("#run-group_members button", "Save schedule")
     p.settle("/Saved: daily/.test(document.querySelector('#run-group_members')?.innerText ?? '')")
     p.click("#run-group_members button", "Run")
-    p.settle("/Kept on this Mac, as one/.test(document.querySelector('#run-group_members')?.innerText ?? '')")
+    p.settle("/Kept on this computer, as one/.test(document.querySelector('#run-group_members')?.innerText ?? '')")
     yield "reports/runs/named"
     # A schedule and a kept run for a report this GAM version can't run any more: never due, and only clearable.
     from gamgui.core.audit_runs import Finding

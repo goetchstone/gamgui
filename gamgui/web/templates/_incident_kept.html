@@ -32,7 +32,7 @@
       <ul class="mt-1 space-y-0.5 text-sm text-brand-black">{% for name in saved %}<li class="break-all">{{ name }}</li>{% endfor %}</ul>
       {% else %}<p class="mt-1 text-sm text-brand-grayink">None yet. Each pull of the logs made while it's open is saved here.</p>{% endif %}
       {% if saved_unreadable %}<p class="mt-1 text-sm text-amber-800">Couldn't read: {{ saved_unreadable | join(", ") }}. The rest are shown.</p>{% endif %}
-      <p class="mt-1 text-xs text-brand-grayink break-all">Kept in {{ folder }}. Removing an incident is the Finder's for now.</p>
+      <p class="mt-1 text-xs text-brand-grayink break-all">Kept in {{ folder }}. To remove an incident, delete its folder.</p>
       <form class="mt-2 flex flex-wrap items-end gap-3" hx-post="/incident/kept/import" hx-encoding="multipart/form-data" hx-target="#incident-kept" hx-swap="innerHTML" hx-disabled-elt="find button">
         <label class="block text-sm text-brand-blueink">Add an export (the zip file Export all saves)
           <input type="file" name="export" accept=".zip" class="mt-1 block text-sm text-ink" /></label>

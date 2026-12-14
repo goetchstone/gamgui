@@ -52,7 +52,7 @@ DEFAULT_SERVICES: FrozenSet[str] = frozenset({"drive", "calendar"})
 
 
 # The auto-reply's end (roadmap 3.4, plan P1.4): a day, held as that date from the preview to the run, never "N days from
-# whenever it runs". GAM sends the start of that day in this Mac's time zone (getYYYYMMDD: `time.mktime(...) * 1000`, read
+# whenever it runs". GAM sends the start of that day in this computer's time zone (getYYYYMMDD: `time.mktime(...) * 1000`, read
 # from the vendored build), so the reply stops as the day begins, and today's would switch it off as it's set: the first
 # day is tomorrow. Ten years is the far end, against a typo in the year.
 AUTOREPLY_END_MAX_DAYS = 3653

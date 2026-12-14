@@ -1,6 +1,6 @@
 """Schedules (plan F7a): an audit run that says when it's due, on Home and on its own page, run on the operator's click.
 
-Nothing runs on its own. A scheduled run that read every step keeps its tables on this Mac, bounded by a count the
+Nothing runs on its own. A scheduled run that read every step keeps its tables on this computer, bounded by a count the
 operator picks, so the next run can say what changed. A run that failed or stopped short never counts, is never kept and
 never makes "no change" (invariant 10); a schedules file that can't be read is unknown and never saved over, and one that
 isn't a store is set aside (failure-log 2026-11-18). Kept tables are tenant data at rest: 0700 folders, 0600 files.
@@ -449,7 +449,7 @@ def test_a_scheduled_run_that_counts_is_kept_pruned_and_marked_done(tmp_path):
     for i in range(3):
         after = sched.after_run(store, kept, "example.com", "license_usage", [_finding("seats", [("a", str(i))])], 0,
                                 True, T0 + i)
-        assert not after.problem and after.note == "Kept on this Mac, as one of the last 2 runs it keeps."
+        assert not after.problem and after.note == "Kept on this computer, as one of the last 2 runs it keeps."
     assert [k.when for k in kept.runs("example.com", "license_usage")] == [T0 + 2, T0 + 1]
     assert store.schedules("example.com")["license_usage"].done == T0 + 2
     assert after.changes["seats"].new == [("a", "2")] and after.changes["seats"].gone == [("a", "1")]
@@ -526,7 +526,7 @@ def test_a_keep_the_disk_refuses_still_counts_and_says_it_wasn_t_kept(tmp_path, 
         raise OSError(28, "No space left on device")
     monkeypatch.setattr(kept, "keep", full)
     after = sched.after_run(store, kept, "example.com", "license_usage", [_finding("seats", [("a", "A")])], 0, True, T0)
-    assert after.problem and "couldn't be kept on this Mac" in after.note
+    assert after.problem and "couldn't be kept on this computer" in after.note
     assert store.schedules("example.com")["license_usage"].done == T0
 
 
@@ -573,7 +573,7 @@ def test_running_it_keeps_it_counts_it_and_records_its_reads_as_ever(client, gam
     _, job = _start(client, "license_usage")
     st = client.app.state.gamgui
     result = st.audit_runs["license_usage"]
-    assert result.answered and result.kept_note == "Kept on this Mac, as one of the last 3 runs it keeps."
+    assert result.answered and result.kept_note == "Kept on this computer, as one of the last 3 runs it keeps."
     assert all(c.why == sched.NOTHING_BEFORE for c in result.changes.values())
     store, kept = _stores_of(client)
     assert len(kept.runs("example.com", "license_usage")) == 1 and store.schedules("example.com")["license_usage"].done
@@ -584,7 +584,7 @@ def test_running_it_keeps_it_counts_it_and_records_its_reads_as_ever(client, gam
     assert "Nothing is due." in home and "Not due yet:" in home
     assert re.search(r"License usage</a> \(weekly, next due [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2} \d{4}\)", home)
     panel = unescape(client.get("/reports/runs").text)
-    assert "Weekly, next due" in panel and "1 kept on this Mac" in panel and "Kept on this Mac, as one of the last 3" in panel
+    assert "Weekly, next due" in panel and "1 kept on this computer" in panel and "Kept on this computer, as one of the last 3" in panel
 
 
 def test_the_next_run_says_what_changed_since_the_last(client, gam_state):  # noqa: F811
@@ -654,13 +654,13 @@ def test_a_failed_directory_s_unknown_cells_never_read_as_changes(client, gam_st
 def test_the_runs_note_on_its_keep_goes_once_its_kept_runs_change(client, change):  # noqa: F811
     _schedule(client)
     _start(client, "license_usage")
-    assert "Kept on this Mac, as one of the last 3" in unescape(client.get("/reports/runs").text)
+    assert "Kept on this computer, as one of the last 3" in unescape(client.get("/reports/runs").text)
     if change == "delete":
         panel = unescape(client.post("/reports/runs/kept/delete", data={"run": "license_usage"}).text)
     else:
         panel = _schedule(client, cadence="" if change == "unschedule" else "weekly", keep="1")
-    assert "Kept on this Mac, as one of" not in panel
-    assert "Kept on this Mac, as one of" not in unescape(client.get("/reports/runs").text)
+    assert "Kept on this computer, as one of" not in panel
+    assert "Kept on this computer, as one of" not in unescape(client.get("/reports/runs").text)
 
 
 def test_a_stopped_run_is_not_kept(client):  # noqa: F811
@@ -690,10 +690,10 @@ def test_lowering_the_count_prunes_and_unscheduling_deletes_what_it_kept(client)
         _start(client, "license_usage")
     _, kept = _stores_of(client)
     assert len(kept.runs("example.com", "license_usage")) == 3
-    assert "2 kept runs were deleted from this Mac." in _schedule(client, keep="1")
+    assert "2 kept runs were deleted from this computer." in _schedule(client, keep="1")
     assert len(kept.runs("example.com", "license_usage")) == 1
     panel = _schedule(client, cadence="")
-    assert "Not scheduled. 1 kept run was deleted from this Mac." in panel
+    assert "Not scheduled. 1 kept run was deleted from this computer." in panel
     assert kept.runs("example.com", "license_usage") == [] and "Scheduled audit runs" not in _home(client)
 
 
@@ -701,7 +701,7 @@ def test_delete_the_kept_runs_keeps_the_schedule(client):  # noqa: F811
     _schedule(client)
     _start(client, "license_usage")
     panel = unescape(client.post("/reports/runs/kept/delete", data={"run": "license_usage"}).text)
-    assert "Deleted 1 kept run from this Mac." in panel and "Weekly, next due" in panel
+    assert "Deleted 1 kept run from this computer." in panel and "Weekly, next due" in panel
     store, kept = _stores_of(client)
     assert kept.runs("example.com", "license_usage") == [] and "license_usage" in store.schedules("example.com")
 
@@ -755,7 +755,7 @@ def test_each_domain_has_its_own_schedules_and_kept_runs(client):  # noqa: F811
     st.activate(GAMConnector(runner=st.runner, domain="example.org", audit=home_com.audit))
     assert "Scheduled audit runs" not in _home(client)
     panel = unescape(client.get("/reports/runs").text).split('id="run-license_usage"')[1].split("</section>")[0]
-    assert "Schedule: not scheduled</" in panel.replace("<span", "</") and "Kept on this Mac" not in panel
+    assert "Schedule: not scheduled</" in panel.replace("<span", "</") and "Kept on this computer" not in panel
     assert "Weekly, next due" not in panel and "on example.org, here and on Home" in panel
     _schedule(client, run="classroom_courses", cadence="monthly")
     card = _home(client).split("Scheduled audit runs")[1].split("</section>")[0]
@@ -764,7 +764,7 @@ def test_each_domain_has_its_own_schedules_and_kept_runs(client):  # noqa: F811
     card = _home(client).split("Scheduled audit runs")[1].split("</section>")[0]
     assert "License usage</a> (weekly, next due" in card and "Classroom" not in card
     panel = unescape(client.get("/reports/runs").text).split('id="run-license_usage"')[1].split("</section>")[0]
-    assert "Kept on this Mac" in panel and "on example.com, here and on Home" in panel
+    assert "Kept on this computer" in panel and "on example.com, here and on Home" in panel
 
 
 def test_the_poll_of_a_running_run_reads_no_schedule(client):  # noqa: F811
@@ -814,7 +814,7 @@ def test_removing_a_domain_on_setup_deletes_its_schedules_and_kept_runs(ctx):  #
         store.put(domain, "license_usage", "weekly", 3, T0)
         kept.keep(domain, "license_usage", T0, 0, [_finding("seats", [("a", "A")])])
     text = unescape(web.post("/setup/remove", data={"remove": "example.org"}).text)
-    assert "Its 1 schedule and 1 kept run on this Mac were deleted." in text
+    assert "Its 1 schedule and 1 kept run on this computer were deleted." in text
     assert store.schedules("example.org") == {} and kept.runs("example.org", "license_usage") == []
     assert set(store.schedules("example.com")) == {"license_usage"} and len(kept.runs("example.com", "license_usage")) == 1
 

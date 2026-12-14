@@ -173,16 +173,16 @@ def test_a_switch_shows_the_other_domain_s_named_schedules_and_drops_the_held_ru
     _schedule(client, "alerts")
     _start(client, "alerts")
     panel = unescape(client.get("/reports/runs").text).split('id="run-alerts"')[1].split("</section>")[0]
-    assert "Kept on this Mac" in panel and "/builder/sheet/" not in panel and "todrive" not in panel
+    assert "Kept on this computer" in panel and "/builder/sheet/" not in panel and "todrive" not in panel
     home_com = st.connector
     st.activate(GAMConnector(runner=st.runner, domain="example.org", audit=home_com.audit))
     assert "alerts" not in st.audit_runs and "alerts" not in st.audit_run_jobs
     panel = unescape(client.get("/reports/runs").text).split('id="run-alerts"')[1].split("</section>")[0]
-    assert "Schedule: not scheduled</" in panel.replace("<span", "</") and "Kept on this Mac" not in panel
+    assert "Schedule: not scheduled</" in panel.replace("<span", "</") and "Kept on this computer" not in panel
     assert "Google's alerts is due" not in unescape(client.get("/").text)
     st.activate(home_com)
     panel = unescape(client.get("/reports/runs").text).split('id="run-alerts"')[1].split("</section>")[0]
-    assert "Schedule: weekly · 1 kept on this Mac" in panel
+    assert "Schedule: weekly · 1 kept on this computer" in panel
 
 
 def test_a_partial_group_read_is_never_compared(client, gam_state):  # noqa: F811
@@ -322,11 +322,11 @@ def test_a_schedule_its_report_can_t_run_any_more_is_never_due_and_can_be_cleare
     assert 'href="/reports/runs#stranded-alerts"' in home and "Nothing is due." in home
     page = unescape(client.get("/reports/runs").text)
     assert 'id="run-alerts"' not in page and 'id="stranded-alerts"' in page and "Can't run here any more" in page
-    assert "still scheduled weekly, with 1 run kept on this Mac" in page.split('id="stranded-alerts"')[1]
+    assert "still scheduled weekly, with 1 run kept on this computer" in page.split('id="stranded-alerts"')[1]
     refused = _schedule(client, "alerts", cadence="daily")
     assert "can't be scheduled" in refused and st.schedules.schedules("example.com")["alerts"].cadence == "weekly"
     off = _schedule(client, "alerts", cadence="")
-    assert "Not scheduled. 1 kept run was deleted from this Mac." in off and "nothing of it is kept" in off
+    assert "Not scheduled. 1 kept run was deleted from this computer." in off and "nothing of it is kept" in off
     assert "alerts" not in st.schedules.schedules("example.com") and st.kept_runs.runs("example.com", "alerts") == []
     assert "can't run here any more" not in unescape(client.get("/").text)
 
@@ -337,9 +337,9 @@ def test_runs_kept_for_a_run_that_no_longer_exists_are_listed_and_can_be_deleted
     assert sched_store is not None and kept is not None
     kept.keep("example.com", "old_report", 1.0, 0, [runs.Finding("table", "Old", "", ("id",), [("1",)])])
     page = unescape(client.get("/reports/runs").text).split('id="stranded-old_report"')[1].split("</section>")[0]
-    assert "1 run is still kept on this Mac" in page and "Delete the kept runs" in page
+    assert "1 run is still kept on this computer" in page and "Delete the kept runs" in page
     done = unescape(client.post("/reports/runs/kept/delete", data={"run": "old_report"}).text)
-    assert "Deleted 1 kept run from this Mac." in done and "nothing of it is kept" in done
+    assert "Deleted 1 kept run from this computer." in done and "nothing of it is kept" in done
     assert kept.runs("example.com", "old_report") == []
     for bad in ("nothing_kept", "../old_report", "old_report\n", "Alerts"):
         assert "That isn't one of the audit runs." in unescape(client.post("/reports/runs/kept/delete", data={"run": bad}).text)

@@ -1,4 +1,4 @@
-"""The incident report's screen and export. Reads and this Mac only: the review is the operator's words, kept with the incident, and the export is a file. Rules: ``core/incident/report.py``. Runbook:
+"""The incident report's screen and export. Reads and this computer only: the review is the operator's words, kept with the incident, and the export is a file. Rules: ``core/incident/report.py``. Runbook:
 docs/domains/incident.md."""
 
 from __future__ import annotations

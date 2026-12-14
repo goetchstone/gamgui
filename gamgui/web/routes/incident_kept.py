@@ -1,6 +1,6 @@
-"""A kept incident: made by hand or from an export, its notes and details, and every pull of the logs made while it's open, on this Mac. It reopens without reading Google again.
+"""A kept incident: made by hand or from an export, its notes and details, and every pull of the logs made while it's open, on this computer. It reopens without reading Google again.
 
-Reads and this Mac only: nothing here changes the tenant. Rules: ``core/incident/store.py``. Runbook: docs/domains/incident.md.
+Reads and this computer only: nothing here changes the tenant. Rules: ``core/incident/store.py``. Runbook: docs/domains/incident.md.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ _PANEL = "_incident_kept.html"
 
 
 def _when(text: str) -> Optional[datetime]:
-    """A time from a form's `datetime-local` or `date`, as this Mac's; None when left empty, and said when it isn't one this can keep (a mistyped year), never swapped for now."""
+    """A time from a form's `datetime-local` or `date`, as this computer's; None when left empty, and said when it isn't one this can keep (a mistyped year), never swapped for now."""
     if not (text or "").strip():
         return None
     try:
