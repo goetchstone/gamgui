@@ -10,7 +10,7 @@ There is no background runner, no write, no sensitive read and no Sheet export.
   the local day one day, seven days or one calendar month after the day it last counted (the 31st into a shorter month is
   that month's last day), and stays due until a run counts again.
 - **Kept runs.** A scheduled run that counts keeps its tables (the findings the page shows, never the steps' raw reads)
-  on this Mac (``KeptRuns``): the last ``keep`` of them per run and domain, chosen by the operator (``KEEP_DEFAULT``, at
+  on this computer (``KeptRuns``): the last ``keep`` of them per run and domain, chosen by the operator (``KEEP_DEFAULT``, at
   most ``KEEP_CAP``). A table over ``KEEP_ROWS_CAP`` rows isn't kept. It is tenant data at rest, so it lives in a
   ``0700`` folder of the app's data folder, each file ``0600``, and is deleted when the run is no longer scheduled, on
   Delete, or when Setup removes the domain.
@@ -682,7 +682,7 @@ def due_words(title: str, schedule: Schedule, now: float) -> Due:
     cadence = CADENCE_WORDS[schedule.cadence]
     if schedule.done > now:     # counted at a time still to come: the Mac's clock was ahead then, or is behind now
         return Due(True, f"{title} is due", f"{cadence}; its last run is dated after now, so when it's next due can't be "
-                                            "told. Check the Mac's clock.")
+                                            "told. Check this computer's clock.")
     if nxt is None:
         return Due(True, f"{title} is due", f"{cadence}; no run of it has read every step since it was scheduled.")
     if local_day(now) >= nxt:
@@ -734,16 +734,16 @@ def after_run(store: ScheduleStore, kept: KeptRuns, domain: str, run: str, findi
             return AfterRun(changes, f"{exc} So this run isn't kept.", True)
         if schedule is None:
             return AfterRun(changes, "Not kept: it stopped being scheduled while it ran.")
-        after = AfterRun(changes, f"Kept on this Mac, as one of the last {schedule.keep} "
+        after = AfterRun(changes, f"Kept on this computer, as one of the last {schedule.keep} "
                                   f"run{'s' if schedule.keep != 1 else ''} it keeps.")
         try:
             kept.keep(domain, run, when, days, findings)
             kept.prune(domain, run, schedule.keep)
         except StoreProblem as exc:
-            after.note, after.problem = f"It couldn't be kept on this Mac: {exc}", True
+            after.note, after.problem = f"It couldn't be kept on this computer: {exc}", True
         except OSError as exc:
             logger.warning("keeping a scheduled run failed", exc_info=exc)
-            after.note = ("It couldn't be kept on this Mac, so the next run can't say what changed since this one. "
+            after.note = ("It couldn't be kept on this computer, so the next run can't say what changed since this one. "
                           "Check the disk has room.")
             after.problem = True
         try:

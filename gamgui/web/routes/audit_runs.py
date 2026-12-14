@@ -11,7 +11,7 @@ table, and the table's CSV is the whole of it. ``tests/test_write_routes_guarded
 
 Schedules (plan F7a, ``core/schedules.py``): a run can be given a cadence on the active domain (``/schedule``), and then says
 when it is due, here and on Home. Nothing runs on its own: the Run button is the run. A scheduled run's tables are compared
-with its last kept run's and kept on this Mac (``after_run``); ``/kept/delete`` deletes them. Both are local: no GAM.
+with its last kept run's and kept on this computer (``after_run``); ``/kept/delete`` deletes them. Both are local: no GAM.
 """
 
 from __future__ import annotations
@@ -145,10 +145,10 @@ async def _unstrand(request: Request, key: str, cadence: str = "", delete_only: 
         return _stranded_panel(request, now, notice="Not scheduled. Its kept runs couldn't all be deleted: try again.",
                                notice_problem=True)
     if delete_only:
-        return _stranded_panel(request, now, notice=f"Deleted {_runs_word(gone)} from this Mac." if gone else "Nothing was kept.")
+        return _stranded_panel(request, now, notice=f"Deleted {_runs_word(gone)} from this computer." if gone else "Nothing was kept.")
     notice = "Not scheduled."
     if gone:
-        notice += f" {_runs_word(gone)} {'were' if gone != 1 else 'was'} deleted from this Mac."
+        notice += f" {_runs_word(gone)} {'were' if gone != 1 else 'was'} deleted from this computer."
     return _stranded_panel(request, now, notice=notice)
 
 
@@ -352,7 +352,7 @@ async def table_csv(request: Request, run: str = "", finding: str = "") -> Respo
 
 
 def _kept_changed(st, run) -> None:
-    """What the run on screen said of its keep ("Kept on this Mac, as one of the last 5…") no longer holds once its schedule
+    """What the run on screen said of its keep ("Kept on this computer, as one of the last 5…") no longer holds once its schedule
     or its kept runs change: dropped, so the panel says only what the notice says now."""
     result = st.audit_runs.get(run.key)
     if result is not None:
@@ -413,13 +413,13 @@ async def save_schedule(request: Request, run: Annotated[str, Form()] = "", cade
         return _panel(request, found, notice=notice + " Its kept runs couldn't all be deleted: Delete them below, or try "
                                                       "again.", notice_problem=True)
     if gone:
-        notice += f" {_runs_word(gone)} {'were' if gone != 1 else 'was'} deleted from this Mac."
+        notice += f" {_runs_word(gone)} {'were' if gone != 1 else 'was'} deleted from this computer."
     return _panel(request, found, notice=notice)
 
 
 @router.post("/kept/delete", response_class=HTMLResponse)
 async def delete_kept(request: Request, run: Annotated[str, Form()] = "") -> HTMLResponse:
-    """Delete every run kept on this Mac for this run on the active domain. Its schedule stays. Local: no GAM."""
+    """Delete every run kept on this computer for this run on the active domain. Its schedule stays. Local: no GAM."""
     st = app_state(request)
     found = _find(st, run)
     if found is None:   # runs kept for one this GAM version can't run any more can still be deleted
@@ -434,4 +434,4 @@ async def delete_kept(request: Request, run: Annotated[str, Form()] = "") -> HTM
     except OSError as exc:
         logger.warning("deleting kept runs failed", exc_info=exc)
         return _panel(request, found, notice="The kept runs couldn't all be deleted. Try again.", notice_problem=True)
-    return _panel(request, found, notice=f"Deleted {_runs_word(gone)} from this Mac." if gone else "Nothing was kept.")
+    return _panel(request, found, notice=f"Deleted {_runs_word(gone)} from this computer." if gone else "Nothing was kept.")

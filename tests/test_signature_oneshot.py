@@ -42,5 +42,5 @@ def test_a_copy_that_cant_be_kept_replaces_nothing(client, gam_calls, monkeypatc
 
     monkeypatch.setattr(sb.RunWriter, "keep", full)
     r = _set(client)
-    assert "Couldn't keep a copy of their current signature on this Mac, so it wasn't replaced" in unescape(r.text)
+    assert "Couldn't keep a copy of their current signature on this computer, so it wasn't replaced" in unescape(r.text)
     assert gam_writes(gam_calls()) == []

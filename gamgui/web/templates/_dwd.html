@@ -2,7 +2,7 @@
   <div>
     <h2 class="eyebrow text-brand-blue">Imported</h2>
     {% if imported %}
-      <p class="text-sm text-brand-blueink mt-2">Stored in Keychain for <span class="font-serif text-brand-black">{{ domain }}</span>:
+      <p class="text-sm text-brand-blueink mt-2">Stored in {{ credential_store() }} for <span class="font-serif text-brand-black">{{ domain }}</span>:
         {% for name in imported %}<span class="text-[11px] uppercase tracking-wide rounded bg-emerald-50 text-emerald-700 px-1.5 py-0.5">{{ name }}</span> {% endfor %}
       </p>
     {% else %}

@@ -55,7 +55,7 @@ def _audited(client):
 
 def test_the_page_says_what_to_export_and_keeps_nothing_yet(client, gam_calls):
     r = client.get("/classroom/import")
-    assert "OneRoster 1.1" in r.text and "full (bulk)" in r.text and "No roster is kept on this Mac" in r.text
+    assert "OneRoster 1.1" in r.text and "full (bulk)" in r.text and "No roster is kept on this computer" in r.text
     assert 'aria-current="page"' in r.text and "Plan an import" in r.text
     assert not gam_calls()
 
@@ -113,7 +113,7 @@ def test_problems_are_grouped_for_the_sis_team_with_an_issues_csv(client):
 def test_purge_deletes_it_now_and_is_audited(client):
     _upload(client, ("export.zip", _zip(_files())))
     r = client.post("/classroom/import/purge")
-    assert "The kept roster was deleted from this Mac." in r.text and not _store(client).path(DOMAIN).exists()
+    assert "The kept roster was deleted from this computer." in r.text and not _store(client).path(DOMAIN).exists()
     assert ("roster_purge", True) in _audited(client)
     assert "There was no roster kept to delete." in client.post("/classroom/import/purge").text
 

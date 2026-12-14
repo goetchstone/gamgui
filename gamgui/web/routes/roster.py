@@ -4,7 +4,7 @@ Read only toward Google: nothing here calls GAM. The upload is read by `core/ros
 `core/roster_store.py` (student data: `0600`, 14 days, Purge). A package that can't be read is refused under the picker
 with its fix, and nothing is kept. Row problems are grouped by kind for the SIS team, with an Issues CSV.
 
-Every POST here changes only this Mac (upload, purge, the column map's steps): `LOCAL_ONLY` in
+Every POST here changes only this computer (upload, purge, the column map's steps): `LOCAL_ONLY` in
 `tests/test_write_routes_guarded.py`.
 
 A single CSV that isn't a known export (plan C5.3) isn't read at once: it's held in memory (`roster_pending` on the app's

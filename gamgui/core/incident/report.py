@@ -364,7 +364,7 @@ def make(reading: Reading, record: Record, changes: Sequence[Change], evidence: 
         if done.how == "trashed":
             actions.append(Action(done.at, task.words + by, "", "This app's audit log (Phishing)"))
         elif done.how == "nobodyHasIt":
-            actions.append(Action(done.at, task.words + by, "", "Phishing's Find, kept on this Mac"))
+            actions.append(Action(done.at, task.words + by, "", "Phishing's Find, kept on this computer"))
         else:
             actions.append(Action(done.at, f"Done by hand{by}: {task.words} How: {done.said}", task.accounts[0] if len(task.accounts) == 1 else "", "Marked done on the incident"))
     for reach in reading.reaches:

@@ -20,6 +20,7 @@ from html.parser import HTMLParser
 import pytest
 from keyring.errors import KeyringLocked
 
+from gamgui.core import fsys
 from gamgui.core.secrets.vault import SecretsVault, _KeyringBackend
 from gamgui.web.jobs import ONE_STEP, BatchJob, register_job, retry_of
 
@@ -28,6 +29,11 @@ from .test_users_web import client  # noqa: F401 — the mock-backed TestClient 
 
 OTHER = "example.org"
 BOSS = f"boss@{OTHER}"
+
+
+def _refused_words() -> str:
+    """What a refused credential read says: the Keychain's own reasons on macOS, plain words for Windows's vault."""
+    return f"couldn't read {OTHER}'s credentials" if fsys.windows() else f"The Keychain didn't hand over {OTHER}'s credentials"
 
 
 def _add_other(st, admin: str = BOSS) -> None:
@@ -181,7 +187,7 @@ def test_a_keychain_that_refuses_the_switch_keeps_the_domain_and_says_so(client,
     r = client.post("/setup/switch", data={"tenant": OTHER, "where": where, "back": "/users"})
     page = unescape(r.text)
     assert r.status_code == 200 and "HX-Redirect" not in r.headers and st.connector.domain == "example.com"
-    assert f"The Keychain didn't hand over {OTHER}'s credentials" in page and "Nothing changed" in page
+    assert _refused_words() in page and "Nothing changed" in page
     assert "-128" not in page and "Fix the delegation" not in page
 
 
@@ -199,7 +205,7 @@ def test_the_real_macos_backend_refuses_with_what_the_switch_catches(client, mon
     backend._keyring = macOS.Keyring()
     st.vault = SecretsVault(backend=backend, cache_ttl=0)
     r = _menu_switch(client)
-    assert r.status_code == 200 and f"The Keychain didn't hand over {OTHER}'s credentials" in unescape(r.text)
+    assert r.status_code == 200 and _refused_words() in unescape(r.text)
     assert st.connector.domain == "example.com"
 
 

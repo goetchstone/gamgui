@@ -23,6 +23,8 @@ from ...core.audit import AuditLog
 from ...core.connectors.gam_connector import GAMConnector
 from ...core.schedules import StoreProblem
 from ...core.schedules import forget_domain as forget_schedules
+from ...core import fsys
+from ...core.secrets.vault import store_name
 from ...core.setup import SetupService, VerifyResult
 from ..jobs import ONE_STEP, UNSTOPPABLE
 from ..server import SCREENS, TEMPLATES
@@ -32,7 +34,8 @@ logger = logging.getLogger(__name__)
 _UNREADABLE_FOLDER = "That folder could not be read — check the path and try again."
 _REFUSED_FOLDER = ("macOS refused access to that folder. Check its permissions, or the app's Files and Folders "
                    "access in System Settings, then try again.")
-_SETUP_FOLDER_REFUSED = ("GamGUI's setup folder (Library/Application Support/GamGUI/setup) can't be used: it, or the "
+_REFUSED_FOLDER_WINDOWS = "Windows refused access to that folder. Check its permissions, then try again."
+_SETUP_FOLDER_REFUSED = ("GamGUI's setup folder (setup, in GamGUI's data folder) can't be used: it, or the "
                          "GamGUI folder holding it, is a link or not a folder, or it couldn't be made there.")
 
 router = APIRouter(prefix="/setup")
@@ -93,7 +96,7 @@ async def do_import(
     except (OSError, RuntimeError) as exc:
         logger.warning("importing a credentials folder failed", exc_info=exc)
         refused = isinstance(exc, PermissionError)
-        return TEMPLATES.TemplateResponse(request, "_error.html", {"message": _REFUSED_FOLDER if refused else _UNREADABLE_FOLDER})
+        return TEMPLATES.TemplateResponse(request, "_error.html", {"message": (_REFUSED_FOLDER_WINDOWS if fsys.windows() else _REFUSED_FOLDER) if refused else _UNREADABLE_FOLDER})
     return TEMPLATES.TemplateResponse(
         request, "_dwd.html",
         {
@@ -173,7 +176,7 @@ async def switch(
         return _not_checked(request, tenant, active, menu, switched=True, keychain=True)
     if tenant not in listed:
         return TEMPLATES.TemplateResponse(
-            request, "_error.html", {"message": "No credentials for that domain in the Keychain."}
+            request, "_error.html", {"message": f"No credentials for that domain in {store_name()}."}
         )
     admin = named or admin.strip()
     if not admin:
@@ -234,7 +237,9 @@ def _not_checked(request: Request, domain: str, active: str, menu: bool, switche
     """The Keychain didn't hand the credentials over (``keychain``: locked and its prompt cancelled, or access denied),
     or the check couldn't run at all (no room for its temporary folder): an answer in fixed words, the active domain
     kept. The caller logs the exception; its text is never shown, as it could carry the Keychain's own."""
-    if keychain:
+    if keychain and fsys.windows():
+        summary = f"GamGUI couldn't read {domain}'s credentials from the encrypted vault. Nothing changed. Try again."
+    elif keychain:
         summary = (f"The Keychain didn't hand over {domain}'s credentials: it may be locked, or its password prompt was "
                    "cancelled. Nothing changed. Try again.")
     else:
@@ -280,7 +285,7 @@ async def _verify_and_activate(request: Request, domain: str, admin: str, switch
 
 
 async def _forget_schedules(st, domain: str, active: str) -> str:
-    """Plan F7a: a domain removed from the list takes its schedules and the runs they kept on this Mac (its data at rest)
+    """Plan F7a: a domain removed from the list takes its schedules and the runs they kept on this computer (its data at rest)
     with it, unless another spelling of it is still listed or active. What went, in words, to add to the notice."""
     if any(d and d.lower() == domain.lower() for d in (*st.vault.list_domains(), active)):
         return ""
@@ -289,12 +294,12 @@ async def _forget_schedules(st, domain: str, active: str) -> str:
         schedules, runs = await asyncio.to_thread(forget_schedules, store, kept, domain)
     except (StoreProblem, OSError) as exc:
         logger.warning("deleting a removed domain's schedules failed", exc_info=exc)
-        return (" Its schedules and the runs they kept on this Mac couldn't all be deleted: what is left is in "
+        return (" Its schedules and the runs they kept on this computer couldn't all be deleted: what is left is in "
                 f"{store.root}.")
     if not runs and not schedules:
         return ""
     return (f" Its {schedules} schedule{'' if schedules == 1 else 's'} and {runs} kept run{'' if runs == 1 else 's'} "
-            "on this Mac were deleted.")
+            "on this computer were deleted.")
 
 
 @router.post("/remove", response_class=HTMLResponse)
@@ -317,7 +322,7 @@ async def remove(request: Request, remove: Annotated[str, Form()] = "") -> HTMLR
     except Exception as exc:  # noqa: BLE001 — a refused or locked Keychain: the items may remain
         # It may be the case probe or a delete that failed: say only that the Keychain refused.
         logger.warning("removing a domain from the Keychain failed", exc_info=exc)
-        error = f"The Keychain refused the change, so {domain} stays listed. Try Remove again."
+        error = f"{store_name(start=True)} refused the change, so {domain} stays listed. Try Remove again."
     return TEMPLATES.TemplateResponse(
         request, "_tenant_panel.html",
         {"domains": st.vault.list_domains(), "active": active, "notice": notice, "error": error},

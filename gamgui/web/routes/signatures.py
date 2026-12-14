@@ -69,7 +69,7 @@ def _form_key(template: str, scope_type: str, scope_value: str) -> tuple:
 
 # Gmail keeps no copy of a replaced signature (roadmap 4.1): each person's stored one is read and kept on disk first.
 _NOT_READ = "Couldn't read their current signature, so it wasn't replaced: there'd be nothing to put back."
-_NOT_KEPT = "Couldn't keep a copy of the old signatures on this Mac, so the run stopped. {left} not attempted."
+_NOT_KEPT = "Couldn't keep a copy of the old signatures on this computer, so the run stopped. {left} not attempted."
 
 
 async def _run_apply(job: Job, conn, matched, template: str, kept) -> None:
@@ -324,7 +324,7 @@ async def apply(
     except OSError as exc:
         logger.warning("making a signature backup failed", exc_info=exc)
         return TEMPLATES.TemplateResponse(request, _APPLY_PARTIAL, {
-            "error": "Couldn't make a place on this Mac to keep the old signatures, so nothing was replaced."})
+            "error": "Couldn't make a place on this computer to keep the old signatures, so nothing was replaced."})
     job = register_job(st.jobs, Job(total=n, kind=SIGNATURES_FAST if fast_path else "signatures", retry=template,
                                      title=f"Signature retry — {users_n}" if retried else
                                      f"Signature for {who} — {users_n}{', one GAM call' if fast_path else ''}"))
@@ -431,7 +431,7 @@ async def putback(request: Request, run: Annotated[str, Form()] = "") -> HTMLRes
     except OSError as exc:
         logger.warning("making a signature backup failed", exc_info=exc)
         return TEMPLATES.TemplateResponse(request, _APPLY_PARTIAL, {
-            "error": "Couldn't make a place on this Mac to keep the current signatures, so nothing was put back."})
+            "error": "Couldn't make a place on this computer to keep the current signatures, so nothing was put back."})
     n = len(items)
     job = register_job(st.jobs, Job(total=n, kind="signatures", title=f"Put back signatures — {n} user{'s' if n != 1 else ''}"))
     job.task = asyncio.create_task(_run_writes(job, st.connector, items, kept))

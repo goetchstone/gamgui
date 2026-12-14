@@ -179,7 +179,7 @@ def test_a_copy_that_cant_be_kept_stops_the_run_before_its_write(client, gam_cal
     monkeypatch.setattr(sb.RunWriter, "keep", full)
     _, job = _apply(client, template="{name}", scope_type="company", scope_value="")
     assert gam_writes(gam_calls()) == [] and job.applied == 0
-    assert "Couldn't keep a copy of the old signatures on this Mac, so the run stopped" in job.error
+    assert "Couldn't keep a copy of the old signatures on this computer, so the run stopped" in job.error
 
 
 def test_no_place_to_keep_copies_replaces_nothing(client, gam_calls, monkeypatch):  # noqa: F811
@@ -193,4 +193,4 @@ def test_no_place_to_keep_copies_replaces_nothing(client, gam_calls, monkeypatch
 
 def test_the_preview_says_what_the_backup_costs(client):  # noqa: F811
     page, _ = _sig_preview(client, **ALICE_AND)
-    assert "kept on this Mac first" in page and "two GAM calls a person" in page
+    assert "kept on this computer first" in page and "two GAM calls a person" in page

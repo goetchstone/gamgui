@@ -7,7 +7,7 @@
 <div tabindex="-1" data-focus class="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">{{ warning }}</div>
 {% endif %}
 <p tabindex="-1" data-focus class="text-sm text-brand-blueink">Applies to <strong>{{ count }}</strong> user{{ "s" if count != 1 }}{% if sample %} · previewing as {{ sample.full_name }}{% endif %}</p>
-<p class="mt-1 text-xs text-brand-grayink">Each person's current signature is read and kept on this Mac first, so it can be put back: two GAM calls a person, so a run takes about twice as long. Someone whose signature can't be read isn't changed.</p>
+<p class="mt-1 text-xs text-brand-grayink">Each person's current signature is read and kept on this computer first, so it can be put back: two GAM calls a person, so a run takes about twice as long. Someone whose signature can't be read isn't changed.</p>
 {% if gone %}<p class="mt-1 text-xs text-brand-grayink">{{ gone }} of those that failed {{ "is" if gone == 1 else "are" }} no longer an active user and {{ "is" if gone == 1 else "are" }} left out.</p>{% endif %}
 {% if sample %}
   <iframe sandbox title="Signature preview" class="mt-3 w-full h-44 rounded-lg border border-brand-gray/40 bg-white" srcdoc="{{ rendered }}"></iframe>
@@ -32,7 +32,7 @@
   {# Roadmap 5.4: the GAM-native fast path, opt-in. Same preview, same token, same typed count (guard.enforce). #}
   <details class="mt-3 rounded-lg border border-brand-gray/40 px-3 py-2 text-xs text-brand-grayink">
     <summary class="cursor-pointer text-brand-blueink">Faster: all {{ count }} in one GAM call</summary>
-    <p class="mt-1.5">GAM reads every current signature in one call and keeps them on this Mac, so Put Back still works, then sets them all in a second call. Much quicker for many people, but there is <strong>no live ✓/✗ list and no Stop</strong>: you see who was set when it finishes. Anyone GAM doesn't say it set is listed as failed, and Retry runs them one at a time. Characters outside plain English (é, —) are sent as HTML codes, which show the same in a signature. A blank signature can't go this way.</p>
+    <p class="mt-1.5">GAM reads every current signature in one call and keeps them on this computer, so Put Back still works, then sets them all in a second call. Much quicker for many people, but there is <strong>no live ✓/✗ list and no Stop</strong>: you see who was set when it finishes. Anyone GAM doesn't say it set is listed as failed, and Retry runs them one at a time. Characters outside plain English (é, —) are sent as HTML codes, which show the same in a signature. A blank signature can't go this way.</p>
     <button id="sig-fast-btn" class="mt-2 inline-flex items-center rounded-lg border border-brand-blue px-3 py-1.5 text-xs font-medium text-brand-blueink hover:bg-brand-blue/5 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             hx-post="/signatures/apply" hx-disabled-elt="this"
             hx-include="#sig-form{{ ', #sig-confirm-count' if typed_count }}" hx-target="#sig-preview" hx-swap="innerHTML"
