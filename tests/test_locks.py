@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
+from packaging.version import Version
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -22,7 +23,8 @@ REQS = REPO / "requirements"
 LOCKED_INSTALL = "python -m pip install --require-hashes --only-binary :all: -r requirements/dev.txt"
 LOCKS = ["app", "dev", "pip"]
 # pip's --build-constraint (pip 25.3) hash-checks the setuptools that builds proxy-tools, pywebview's
-# source-only dependency; Python 3.10-3.12 bundle an older pip, which has no such option.
+# source-only dependency; Python 3.10-3.12 bundle an older pip, which has no such option. Dependabot
+# may raise the floor in pip.in; it may not drop below 25.3.
 PIP_BOOTSTRAP = '-m pip install -q --require-hashes -r requirements/pip.txt'
 
 
@@ -58,7 +60,11 @@ def test_lock_inputs_list_what_pyproject_declares():
 
 
 def test_pip_lock_holds_only_a_pip_with_build_constraint():
-    assert _inputs("pip") == {_key("pip>=25.3")}
+    # One requirement, pip, with a single >= floor no lower than the pip that has --build-constraint.
+    [(name, spec, marker)] = _inputs("pip")
+    assert (name, marker) == ("pip", ""), (name, marker)
+    [floor] = Requirement(f"pip{spec}").specifier
+    assert floor.operator == ">=" and Version(floor.version) >= Version("25.3"), spec
     assert set(_pins("pip")) == {"pip"}
 
 
