@@ -117,7 +117,8 @@ discover later.
 
 ## Windows (experimental)
 
-- Attach the Windows zip to a release: today it is a CI artifact of each run (`windows-build`).
+- Attach the Windows zip to a release: built (2026-12-15), `.github/workflows/release.yml` builds it from a published
+  release's tag and attaches it with a build attestation. Not yet run on a real release.
 - A Job Object around GAM on Windows, so one that died still takes its workers with it (runner runbook).
 - Someone to run it on real Windows: the window, a live read, a write on a throwaway.
 

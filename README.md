@@ -43,18 +43,21 @@ time.
   yourself. Read only, and **untested on a real school domain**: if you run one,
   [tell us how it went](https://github.com/goetchstone/gamgui/issues/new?template=live_verification.yml).
 
-**How to get it:** there is no release download yet; until the first one is out, build it from source (below).
-After that, download `GamGUI-<version>-arm64.zip` from the
-[latest release](https://github.com/goetchstone/gamgui/releases/latest), unzip it and move GamGUI.app to
-Applications. It is signed with a Developer ID and notarized by Apple, for Apple silicon Macs on macOS 26.6 or
-later (the bundled GAM's floor). Check the zip against the `.sha256` beside it:
-`shasum -a 256 -c GamGUI-<version>-arm64.zip.sha256`.
+**How to get it:** GamGUI runs on macOS, and there is an experimental Windows build. Each
+[release](https://github.com/goetchstone/gamgui/releases/latest) carries a download for both. There is no release
+download yet; until the first one is out, build it from source (below).
 
-**On Windows (experimental):** CI builds an unsigned `GamGUI-<version>-windows-x86_64.zip` for Windows 10 and 11. It
-isn't on the releases page yet: take it from a `windows-build (experimental)` run's artifacts (kept 14 days). Unzip
-it anywhere and run `GamGUI.exe`. Windows will warn that the publisher is unknown (More info, then Run anyway). CI
-builds and tests it on every change, but no one maintains it on a real Windows machine, and credentials there are
-protected less well than on a Mac (see [Security model](#security-model)). Help is welcome.
+- **Mac:** `GamGUI-<version>-arm64.zip`, signed with a Developer ID and notarized by Apple, for Apple silicon Macs on
+  macOS 26.6 or later (the bundled GAM's floor). Unzip it and move GamGUI.app to Applications. Check the zip against
+  the `.sha256` beside it: `shasum -a 256 -c GamGUI-<version>-arm64.zip.sha256`.
+- **Windows (experimental):** `GamGUI-<version>-windows-x86_64.zip`, unsigned, for Windows 10 and 11. Unzip it
+  anywhere and run `GamGUI.exe`. Windows will warn that the publisher is unknown (More info, then Run anyway). Check
+  the zip with `certutil -hashfile GamGUI-<version>-windows-x86_64.zip SHA256` against the `.sha256` beside it. A
+  release's zip also has a GitHub build attestation, which shows the release workflow built it from the tag:
+  `gh attestation verify GamGUI-<version>-windows-x86_64.zip --repo goetchstone/gamgui --signer-workflow goetchstone/gamgui/.github/workflows/release.yml --source-ref refs/tags/v<version>`.
+  CI builds and tests it on every change, and each `windows-build (experimental)` run keeps one as an artifact for 14
+  days (with no attestation). No one maintains it on a real Windows machine, and credentials there are protected
+  less well than on a Mac (see [Security model](#security-model)). Help is welcome.
 
 Or build it from source on your own Mac. It takes a few minutes and Python 3.10+ (macOS ships 3.9:
 `brew install python@3.13` first); no Google credentials are needed to build:
@@ -470,7 +473,9 @@ py -3.14 scripts\build_windows.py
 It fetches the pinned GAM for Windows and checks its hash, installs the hash-locked dependencies into
 `build\venv-windows`, freezes the app with PyInstaller, smoke-checks the result and writes
 `dist\GamGUI-<version>-windows-x86_64.zip` and its `.sha256`. The zip is unsigned. CI's `windows-build` job runs the
-same script on every change.
+same script on every change. When a release is published, [`release.yml`](.github/workflows/release.yml) builds the
+zip from the release's tag and attaches it and its `.sha256`, with a build attestation; the Mac zip is uploaded by
+hand.
 
 ### Stop the Keychain prompts
 
