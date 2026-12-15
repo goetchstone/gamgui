@@ -410,8 +410,8 @@ Beyond the credentials themselves:
 ## Build from source
 
 Requirements: **Python 3.10+** and **macOS** (to run the native window; the test suite itself runs on
-Linux too). No Google credentials are needed to build or test. The experimental Windows zip is built on Windows with
-`python scripts/build_windows.py`; CI's `windows-build` job does this on every change.
+Linux too). No Google credentials are needed to build or test. For the experimental Windows zip, see
+[Build the Windows zip](#build-the-windows-zip-experimental).
 
 ```bash
 git clone <repo-url> && cd gamgui
@@ -456,6 +456,20 @@ Running it yourself needs no Apple account. A release for other Macs is `make re
 **Developer ID Application** identity (secure timestamp on every binary, `gam` included), checks each binary's
 signature, notarizes with a stored `notarytool` profile, staples, and writes
 `dist/GamGUI-<version>-<arch>.zip` and its `.sha256` for the release. The script's header has the one-time setup.
+
+### Build the Windows zip (experimental)
+
+On Windows 10 or 11, with Python 3.14 from python.org and network access, run this from the repo folder in a Command
+Prompt:
+
+```bat
+py -3.14 scripts\build_windows.py
+```
+
+It fetches the pinned GAM for Windows and checks its hash, installs the hash-locked dependencies into
+`build\venv-windows`, freezes the app with PyInstaller, smoke-checks the result and writes
+`dist\GamGUI-<version>-windows-x86_64.zip` and its `.sha256`. The zip is unsigned. CI's `windows-build` job runs the
+same script on every change.
 
 ### Stop the Keychain prompts
 

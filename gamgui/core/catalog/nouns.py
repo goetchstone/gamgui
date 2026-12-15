@@ -244,7 +244,7 @@ NOUNS = {
     "project": "a Google Cloud project",
     "projects": "Google Cloud projects",
     "recipient": "email recipients",
-    "resetpvi": "a YubiKey PIV reset",
+    "resetpiv": "a YubiKey PIV reset",
     "resoldcustomer": "a reseller customer",
     "resoldsubscription": "a reseller customer subscription",
     "resoldsubscriptions": "reseller subscriptions",
