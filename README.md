@@ -43,7 +43,8 @@ time.
   yourself. Read only, and **untested on a real school domain**: if you run one,
   [tell us how it went](https://github.com/goetchstone/gamgui/issues/new?template=live_verification.yml).
 
-**How to get it:** download `GamGUI-<version>-arm64.zip` from the
+**How to get it:** there is no release download yet; until the first one is out, build it from source (below).
+After that, download `GamGUI-<version>-arm64.zip` from the
 [latest release](https://github.com/goetchstone/gamgui/releases/latest), unzip it and move GamGUI.app to
 Applications. It is signed with a Developer ID and notarized by Apple, for Apple silicon Macs on macOS 26.6 or
 later (the bundled GAM's floor). Check the zip against the `.sha256` beside it:
