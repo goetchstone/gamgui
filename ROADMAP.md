@@ -91,7 +91,7 @@ Everything below is planned for both apps.
   input. No live ✓/✗ list and no Stop; GAM's own per-person line, never its exit, says who was set, and
   Retry runs the rest one at a time. Not run on a real domain yet.
 - **Notarization**: built (2026-12-03). `make release` signs the tagged version with a Developer ID, notarizes,
-  staples and zips it for the GitHub release. Signed and notarized downloads start with v0.2.0.
+  staples and zips it for the GitHub release. No release has been published with a download yet.
 
 ## Deliberate trade-offs
 
@@ -117,7 +117,8 @@ discover later.
 
 ## Windows (experimental)
 
-- Attach the Windows zip to a release: today it is a CI artifact of each run (`windows-build`).
+- Attach the Windows zip to a release: built (2026-12-15), `.github/workflows/release.yml` builds it from a published
+  release's tag and attaches it with a build attestation. Not yet run on a real release.
 - A Job Object around GAM on Windows, so one that died still takes its workers with it (runner runbook).
 - Someone to run it on real Windows: the window, a live read, a write on a throwaway.
 

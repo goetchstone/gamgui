@@ -208,3 +208,30 @@ def test_the_required_checks_always_report_on_a_pull_request():
             body = jobs[job_id]
             assert "\n    continue-on-error:" not in body, f"{wf_name}:{job_id}"
             assert job_id == "ci-ok" or not re.search(r"^    if:", body, re.M), f"{wf_name}:{job_id} can be skipped"
+
+
+def test_the_release_build_never_holds_the_write_token():
+    # release.yml: the job that builds runs the app's code (pip installs, PyInstaller) and keeps the workflow's read-only
+    # token; only the job that attaches the files may write, and it checks out and runs nothing from the repository.
+    text = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+    assert re.search(r"^on:\n  release:\n    types: \[published\]\n\n", text, re.M)
+    assert re.search(r"^permissions:\n  contents: read\n\n", text, re.M)   # exactly that, nothing after it
+    jobs = _jobs(text)
+    assert set(jobs) == {"build", "attach"}
+    build, attach = jobs["build"], jobs["attach"]
+    assert "permissions:" not in build and "        run: python scripts/build_windows.py\n" in build
+    assert "\n    needs: build\n" in attach and "actions/checkout@" not in attach and "python" not in attach
+    assert re.findall(r"^      (\S+): write", attach, re.M) == ["contents", "id-token", "attestations"]
+    runs = [src for _, src in _run_scripts(attach)]
+    assert any("gh release upload " in src for src in runs) and not any("--clobber" in src for src in runs)
+
+
+def test_every_documented_check_of_the_release_zip_names_its_workflow():
+    # `gh attestation verify --repo goetchstone/gamgui` alone accepts an attestation from any workflow in the repo, at
+    # any ref; only --signer-workflow and --source-ref tie the zip to release.yml run on a release's tag.
+    docs = [ROOT / "README.md", ROOT / "SECURITY.md", *sorted((ROOT / "docs").rglob("*.md")), *WORKFLOWS]
+    lines = [(d.name, line) for d in docs for line in d.read_text(encoding="utf-8").splitlines()
+             if "gh attestation verify" in line and "goetchstone/gamgui" in line]
+    assert lines, "no documented check found — the scan below would pass vacuously"
+    pinned = "--signer-workflow goetchstone/gamgui/.github/workflows/release.yml --source-ref refs/tags/v"
+    assert all(pinned in line for _, line in lines), [name for name, line in lines if pinned not in line]

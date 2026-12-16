@@ -201,7 +201,10 @@ sets up, so it moves with the next CI run.
   against the `.sha256` published beside it. A build of your own is signed for your own Mac (a local
   certificate or ad hoc), not notarized. The release script builds only from the tagged version's code,
   entitlements and pins, with GAM fetched afresh against its checksum.
-- The Windows zip is unsigned. Check it against its `.sha256` (`certutil -hashfile <zip> SHA256`).
+- The Windows zip is unsigned. Check it against its `.sha256` (`certutil -hashfile <zip> SHA256`). A release's
+  Windows zip is built by `.github/workflows/release.yml` from the release's tag and carries a GitHub build
+  attestation. Name the workflow and the tag when you check it; `--repo` alone accepts any workflow in the repo:
+  `gh attestation verify GamGUI-<version>-windows-x86_64.zip --repo goetchstone/gamgui --signer-workflow goetchstone/gamgui/.github/workflows/release.yml --source-ref refs/tags/v<version>`.
 - For less damage if a machine is compromised, see [Recommended setup](README.md#recommended-setup).
 - GamGUI is provided **as-is under the MIT License, with no warranty**. You are responsible for what
   you run against your own tenant.

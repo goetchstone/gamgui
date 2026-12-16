@@ -40,3 +40,13 @@ def test_every_text_read_and_write_names_its_encoding():
     found = [f"{p.relative_to(ROOT)}:{line}" for p in FILES if "resources" not in p.parts
              for line in _missing_encoding(ast.parse(p.read_text(encoding="utf-8")))]
     assert not found, "pass encoding='utf-8' (Windows defaults to cp1252): " + ", ".join(found)
+
+
+def test_the_windows_zip_s_sha256_is_written_with_lf():
+    # On Windows, write_text turns "\n" into "\r\n"; shasum -c on a Mac then reads the file name with the \r on it and
+    # finds no such file. The release carries this .sha256 beside the Mac zip's, which is LF.
+    tree = ast.parse((ROOT / "scripts" / "build_windows.py").read_text(encoding="utf-8"))
+    writes = [c for c in ast.walk(tree)
+              if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "write_text"]
+    assert writes and all(any(k.arg == "newline" and isinstance(k.value, ast.Constant) and k.value.value == "\n"
+                              for k in c.keywords) for c in writes)

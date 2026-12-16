@@ -48,7 +48,8 @@ def main() -> int:
             if f.is_file():
                 z.write(f, Path("GamGUI") / f.relative_to(folder))
     digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
-    Path(f"{zip_path}.sha256").write_text(f"{digest}  {zip_path.name}\n", encoding="utf-8")
+    # LF, as the Mac zip's: shasum -c reads a CRLF line's file name with the \r on it and finds no such file.
+    Path(f"{zip_path}.sha256").write_text(f"{digest}  {zip_path.name}\n", encoding="utf-8", newline="\n")
     print(f"==> {zip_path.name}\n{digest}")
     return 0
 

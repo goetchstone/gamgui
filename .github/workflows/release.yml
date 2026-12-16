@@ -1,0 +1,78 @@
+name: Release (Windows zip)
+
+# When a release is published, build the experimental, unsigned Windows zip from the release's tag with
+# scripts/build_windows.py (as CI's windows-build job does on every change) and attach it and its .sha256 to the
+# release, with a GitHub build attestation (SECURITY.md has the command that checks it). The macOS zip is
+# `make release` on the maintainer's Mac, uploaded by hand (scripts/release_app.sh).
+#
+# Two jobs, so the token that can write the release never meets the build: `build` runs the app's build with a
+# read-only token and hands on the two files; `attach` only attests and uploads them. Adding a file to a published
+# release needs the repository's immutable releases setting off; with it on, the upload is refused.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (Windows zip)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      # A release event checks out the release's tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tag is the app's version
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          grep -qF "__version__ = \"${TAG#v}\"" gamgui/__init__.py && [ "$TAG" != "${TAG#v}" ] || {
+            echo "::error::The release tag $TAG isn't v<__version__> of gamgui/__init__.py"; exit 1; }
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Build and check the zip
+        run: python scripts/build_windows.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: GamGUI-windows-x86_64
+          path: |
+            dist/GamGUI-*-windows-x86_64.zip
+            dist/GamGUI-*-windows-x86_64.zip.sha256
+          if-no-files-found: error
+          retention-days: 5
+
+  attach:
+    name: attach (Windows zip)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write       # upload to the release
+      id-token: write       # sign the build attestation
+      attestations: write   # store it
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: GamGUI-windows-x86_64
+          path: dist
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/GamGUI-*-windows-x86_64.zip
+
+      # No --clobber: a file already on the release is refused, never replaced.
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" dist/GamGUI-*-windows-x86_64.zip dist/GamGUI-*-windows-x86_64.zip.sha256 --repo "$REPO"
