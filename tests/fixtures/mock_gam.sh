@@ -1684,8 +1684,11 @@ fi
 # the role by its name as roles.list gives it, without case (one it doesn't have is a usage error listing the names, 2),
 # then the scope (an org unit it can't find ends it too, 56). Google refuses a role the holder has at that scope (Duplicate)
 # and Super Admin over one org unit (invalid), both entityActionFailedWarning, 50. GAM_MOCK_STATE/admin_internal_error is
-# Google's internalError, which GAM passes over: exit 0, no word, whether or not it was given. Under GAM_MOCK_STATE each
-# grant is kept in admins_created and a second is Duplicate. Wording approximate.
+# Google's internalError: GAM tries it 10 times (a default retry reason; about 5 min of backoff, a line on stderr for each
+# retry after the third, Retry: 4/10 to 9/10), then from 7.57.04 reports it, Create Failed, 50 (through 7.56.04 it passed over
+# it at exit 0 with no word); whether the role was given is unknown either way. Live, the app's 120 s write timeout ends GAM
+# in its sixth backoff, so the operator sees a timeout, also an unknown: this branch is GAM's answer when it isn't stopped.
+# Under GAM_MOCK_STATE each grant is kept in admins_created and a second is Duplicate. Wording approximate.
 if [ "${1:-}" = "create" ] && [ "${2:-}" = "admin" ]; then
   { [ $# -eq 5 ] && [ "$5" = customer ]; } || { [ $# -eq 6 ] && [ "$5" = org_unit ]; } \
     || not_modelled "create admin other than <holder> <role> customer|org_unit <unit>"
@@ -1710,7 +1713,12 @@ if [ "${1:-}" = "create" ] && [ "${2:-}" = "admin" ]; then
      || { [ -n "${GAM_MOCK_STATE:-}" ] && grep -qxF -- "$grant" "$GAM_MOCK_STATE/admins_created" 2>/dev/null; }; then
     printf 'Administrator: %s, Admin Role: %s, Create Failed: Duplicate\n' "$3" "$4" 1>&2; exit 50
   fi
-  if [ -n "${GAM_MOCK_STATE:-}" ] && [ -e "$GAM_MOCK_STATE/admin_internal_error" ]; then exit 0; fi
+  if [ -n "${GAM_MOCK_STATE:-}" ] && [ -e "$GAM_MOCK_STATE/admin_internal_error" ]; then
+    for try in "4 16" "5 32" "6 60" "7 60" "8 60" "9 60"; do
+      printf 'Temporary error: internalError - Internal error encountered., Backing off: %s seconds, Retry: %s/10\n' "${try#* }" "${try% *}" 1>&2
+    done
+    printf 'Administrator: %s, Admin Role: %s, Create Failed: Internal error encountered.\n' "$3" "$4" 1>&2; exit 50
+  fi
   [ -z "${GAM_MOCK_STATE:-}" ] || printf '%s\n' "$grant" >> "$GAM_MOCK_STATE/admins_created"
   printf 'Admin Role Assignment: 9170100, Created: %s %s, Admin Role %s, Scope %s\n' "$kind" "$3" "$4" "$scope"
   exit 0
@@ -2625,10 +2633,14 @@ if [ "${1:-}" = "delete" ] && { [ "${2:-}" = "alias" ] || [ "${2:-}" = "aliases"
   exit 0
 fi
 # `gam update alias|aliases <EmailAddressEntity> user|group|target <UniqueID>|<EmailAddress> [notargetverify]
-#  [waitafterdelete <Integer>]` (doCreateUpdateAliases at the 7.52.04 tag): the new owner is checked first (entityUnknownWarning,
-# 56, nothing changed), then the alias deleted from whoever holds it (one no user has: "User Alias: <a>, Does not exist", 56),
-# then added to the new owner. An alias with *addfail* in it is the add refused after the delete: the alias is on nobody, exit
-# 50. The aliases are the directory's (print_users.json); a user target only, the one the app sends.
+#  [waitafterdelete <Integer>]` (doCreateUpdateAliases at the 7.57.04 tag): the new owner is checked first (entityUnknownWarning,
+# 56, nothing changed), then the alias deleted from whoever holds it, a user ("User Alias: <a>, Deleted") or else a group (no
+# line), so a group's alias moves to the user; one nobody has is "Group Alias: <a>, Does not exist", 56 (an address outside the
+# domain is Service not applicable, 73: not modelled). Then the add, Act.UPDATE's words, trying it 7 times on a Duplicate (6
+# retries, about 125 s of backoff, a line on stderr for each retry after the third, Retry: 4/7 to 6/7). Triggers in the alias: *grpalias* a group's alias; *addfail* the add
+# refused after the delete (Invalid Alias, 50); *dupretry* a Duplicate that clears by the 7th try (exit 0); *dupfail* one that
+# doesn't (duplicateAliasGroupUserWarning, 57; the holder lookup finding nobody). After a failed add the alias is on nobody.
+# The users' aliases are the directory's (print_users.json); a user target only, the one the app sends.
 if [ "${1:-}" = "update" ] && { [ "${2:-}" = "alias" ] || [ "${2:-}" = "aliases" ]; }; then
   [ -n "${3:-}" ] || missing_arg "EmailAddressEntity"
   case "${4:-}" in
@@ -2646,14 +2658,24 @@ if [ "${1:-}" = "update" ] && { [ "${2:-}" = "alias" ] || [ "${2:-}" = "aliases"
     esac
   done
   in_directory "$to" || does_not_exist "Alias Target" "$to"
-  case "$alias" in *addfail*) ;; *)
-    grep -o '"aliases": \[[^]]*\]' "$GAM_MOCK_FIXTURES/print_users.json" | grep -qF "\"$alias\"" || does_not_exist "User Alias" "$alias" ;;
+  case "$alias" in
+    *grpalias*) ;;                                       # the group delete prints nothing
+    *addfail*|*dupretry*|*dupfail*) printf 'User Alias: %s, Deleted\n' "$alias" ;;
+    *) grep -o '"aliases": \[[^]]*\]' "$GAM_MOCK_FIXTURES/print_users.json" | grep -qF "\"$alias\"" \
+         || does_not_exist "Group Alias" "$alias"
+       printf 'User Alias: %s, Deleted\n' "$alias" ;;
   esac
-  printf 'User Alias: %s, Deleted\n' "$alias"
-  case "$alias" in *addfail*)
-    printf 'User Alias: %s, User: %s, Add Failed: Invalid alias\n' "$alias" "$to" 1>&2; exit 50 ;;
+  case "$alias" in
+    *addfail*) printf 'User Alias: %s, User: %s, Update Failed: Invalid Alias\n' "$alias" "$to" 1>&2; exit 50 ;;
+    *dupretry*|*dupfail*)
+      for try in "4 16" "5 32" "6 60"; do
+        printf 'Temporary error: duplicate - Entity already exists., Backing off: %s seconds, Retry: %s/7\n' "${try#* }" "${try% *}" 1>&2
+      done ;;
   esac
-  printf 'User Alias: %s, User: %s, Added\n' "$alias" "$to"
+  case "$alias" in *dupfail*)
+    printf 'User Alias: %s, User: %s, Update Failed: Duplicate, Email: %s\n' "$alias" "$to" "$alias" 1>&2; exit 57 ;;
+  esac
+  printf 'User Alias: %s, User: %s, Updated\n' "$alias" "$to"
   exit 0
 fi
 

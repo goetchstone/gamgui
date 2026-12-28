@@ -146,6 +146,27 @@ async def test_create_of_a_taken_address_names_what_holds_it(runner, domain, tak
     assert err.exit_code == 57 and f"User: {taken}, Create Failed: Duplicate, {holder}" in err.stderr
 
 
+@pytest.mark.parametrize("alias,rc,out,err", [
+    # A user's alias: deleted from them (a line), then added to the new owner in Act.UPDATE's words.
+    ("a.anders@example.com", 0, "User Alias: a.anders@example.com, Deleted\nUser Alias: a.anders@example.com, User: "
+     "bob@example.com, Updated\n", ""),
+    # A group's alias (7.57.04): the user delete is passed over and the group's prints nothing, so it moves to the user.
+    ("team-grpalias@example.com", 0, "User Alias: team-grpalias@example.com, User: bob@example.com, Updated\n", ""),
+    # One nobody has: named as a group's alias, the last delete tried.
+    ("nobody@example.com", 56, "", "Group Alias: nobody@example.com, Does not exist"),
+    ("x.addfail@example.com", 50, "User Alias: x.addfail@example.com, Deleted\n",
+     "User Alias: x.addfail@example.com, User: bob@example.com, Update Failed: Invalid Alias"),
+    # The add is tried 7 times on a Duplicate: one that clears is moved, one that doesn't is 57, the alias on nobody.
+    ("x.dupretry@example.com", 0, "User Alias: x.dupretry@example.com, Deleted\nUser Alias: x.dupretry@example.com, User: "
+     "bob@example.com, Updated\n", "Backing off: 60 seconds, Retry: 6/7"),
+    ("x.dupfail@example.com", 57, "User Alias: x.dupfail@example.com, Deleted\n",
+     "User Alias: x.dupfail@example.com, User: bob@example.com, Update Failed: Duplicate, Email: x.dupfail@example.com"),
+])
+async def test_an_alias_move_answers_as_gam_7_57_does(runner, domain, alias, rc, out, err):
+    res = await runner.run_any_exit(domain, C.move_alias(alias, "bob@example.com"))
+    assert res.returncode == rc and res.stdout == out and err in res.stderr
+
+
 async def test_create_twice_is_a_duplicate_while_the_mock_keeps_state(runner, domain, gam_state):
     argv = C.create_user("ada@example.com", "Ada", "Byte", "Temp-Pa55w0rd")
     await runner.run_authenticated(domain, argv, serialize=True)
