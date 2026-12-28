@@ -3,5 +3,5 @@
 # install on mismatch (catches a tampered / MITM'd / unexpected binary). Tracked in git so the pin
 # is reviewable. Update DELIBERATELY when bumping EXPECTED_GAM_VERSION (record the new asset's hash).
 # Format: <sha256>  <asset-filename>
-2f279653283e1661ec9421d749fb9f9c1a79f857b222ac186a34a0a79905e76b  gam-7.56.04-macos26.7-arm64.tar.xz
-72fde9902966d3981665cd7136525efdd32a63533c1b5b7ee7b2935a03f6f893  gam-7.56.04-windows-x86_64.zip
+41edbf4d74d7e6d5fc33d845455851794473314cc0fec1711df3cb496a17257c  gam-7.57.04-macos26.7-arm64.tar.xz
+fd3883211100c65dd42439143265ec110ba0a12be8a285b0e0d9f6621099867e  gam-7.57.04-windows-x86_64.zip

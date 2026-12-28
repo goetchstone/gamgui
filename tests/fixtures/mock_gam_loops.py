@@ -172,19 +172,26 @@ def csv_loop(mock: str, argv: list, merge: bool = False) -> int:
     if inner not in (INNER_SIGNATURE, *INNER_READS):
         sys.stderr.write(f"ERROR: mock: csv running gam {' '.join(inner[:4])} … isn't modelled\n")
         return 2
-    # GAM's reader with the options as read: no `noescapechar true` and a backslash in a cell is eaten, as live.
-    reader = csv.DictReader(io.StringIO(sys.stdin.read()), delimiter=delimiter, quotechar=quote, escapechar=escape)
-    fields = reader.fieldnames or []
+    # GAM's reader with the options as read: no `noescapechar true` and a backslash in a cell is eaten, as live. doCSV reads
+    # every row before it runs one (7.57.04's CSVRowReader, restval ''): a row the csv module refuses (a cell past its
+    # 131072-character field limit) is `ERROR: <why>`, FILE_ERROR_RC 6, and nothing has run.
+    reader = csv.DictReader(io.StringIO(sys.stdin.read()), delimiter=delimiter, quotechar=quote, escapechar=escape, restval="")
+    try:
+        fields = reader.fieldnames or []
+        rows = list(reader)
+    except csv.Error as exc:
+        sys.stderr.write(f"\nERROR: {exc}\n")
+        return 6
     if inner in INNER_READS:
         if "primaryEmail" not in fields:
             sys.stderr.write(f'ERROR: Header "primaryEmail" not found in CSV headers of "{",".join(fields)}".\n')
             return 2
-        return read_loop(mock, inner, list(reader), show, merge)
+        return read_loop(mock, inner, rows, show, merge)
     for name in ("User", "signature"):
         if name not in fields:
             sys.stderr.write(f'ERROR: Header "{name}" not found in CSV headers of "{",".join(fields)}".\n')
             return 2
-    for row in reader:
+    for row in rows:
         res = child(mock, ["user", row.get("User") or "", "signature", row.get("signature") or "", "html"])
         sys.stdout.write(res.stdout)
         sys.stderr.write(res.stderr)

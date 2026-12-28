@@ -478,3 +478,20 @@ layer. Moving it (skill → hook → tripwire) is a no-text-change fix.
 - **Enforcement home if changed:** skill (the build-packaging runbook's bump step says so now, in prose), or a tripwire
   listing the GAM functions each command reaches, failing a bump that touches one unreviewed (as SwiftGamGui's
   `CommandKindTests` does for its one dry run).
+
+## 2026-12-28 — The next GAM bump changed failure shapes again, and the watch's PR would have shipped them
+- **What happened:** the 7.57.04 bump (#225) passed the whole suite and every drift guard. GamUpdate.txt listed only bug
+  fixes and new license SKUs. A read of GAM's source diff found the mock modelling 7.56 in three places: `update alias … user` now takes a
+  group's alias from the group (the Close Out pre-read is all that stops it), and retries a Duplicate for about 125 s, past
+  the 120 s write timeout; `create admin` reports Google's internalError at exit 50 where it passed over it at exit 0; and
+  `csv -` refuses a bad row with exit 6 before running any. No live break: both apps already read the new shapes right (a `create admin` whose retries outlast the 120 s write
+  timeout reads as a timeout, an unknown).
+- **Invariant in force:** the mock-lies rule; the bump step that says to read GAM's source diff (entry of 2026-12-12).
+- **Why it didn't hold:** wrong layer, a second time. The step is prose in a runbook; the release watch opens a bump PR
+  with nothing that reads the diff, and auto-merge would have merged it on a green suite.
+- **Would a rule have caught it?** A tripwire that fails a bump until the GAM functions our builders reach are marked
+  reviewed at the new version, as SwiftGamGui's `CommandKindTests` does for its one dry run. Two bumps in a row is the
+  recurrence the 2026-12-12 entry was waiting for.
+- **Enforcement home if changed:** tripwire test (a reviewed-at version per reached GAM function), or the watch's PR
+  holding auto-merge off until a source review is noted.
+

@@ -26,7 +26,7 @@ from typing import List, Mapping, Optional, Sequence, Tuple
 # `scripts/fetch_gam.sh` (TAG), the mock, and the version tests must all match this; that's enforced by
 # tests/test_command_contract.py so they can't drift. Bump deliberately via the "Updating GAM" runbook.
 # Compared (as a substring) against the running `gam version` for the fail-soft runtime self-check.
-EXPECTED_GAM_VERSION = "7.56.04"
+EXPECTED_GAM_VERSION = "7.57.04"
 
 # Roles accepted by Google Directory for group membership.
 GROUP_ROLES = ("member", "manager", "owner")
@@ -1374,9 +1374,10 @@ class GAMCommands:
 
     @staticmethod
     def move_alias(alias: str, to: str) -> List[str]:
-        # Close Out (roadmap 4.5): `update alias <a> user <u>` (doCreateUpdateAliases at the 7.52.04 tag) checks the new owner
-        # exists, deletes the alias from whoever holds it, waits 2s, then adds it to <u>. An add that fails after the delete
-        # leaves the alias on nobody, exit 50. Both are one address: a list here would move them all.
+        # Close Out (roadmap 4.5): `update alias <a> user <u>` (doCreateUpdateAliases at the 7.57.04 tag) checks the new owner
+        # exists, deletes the alias from whoever holds it, a user or a group, waits 2s, then adds it to <u>, retrying a
+        # Duplicate. An add that fails after the delete leaves the alias on nobody: exit 50, or 57 for a Duplicate. Both are
+        # one address: a list here would move them all.
         if not (is_one_address(alias) and is_one_address(to)):
             raise ValueError("an alias is moved to one account, each one address")
         return ["update", "alias", alias, "user", to]

@@ -206,6 +206,9 @@ logger = logging.getLogger(__name__)
 ACCOUNT_ID_FIELDS = ("primaryEmail", "id")
 MESSAGES_TIMEOUT = 600.0    # thousands of drafts listed or deleted meet Gmail's per-user quota
 LOG_TIMEOUT = 600.0         # one read of a log: GAM reads one account after another, and twenty accounts' Gmail is slow
+# `update alias` tries the add 7 times on a Duplicate (doCreateUpdateAliases at the 7.57.04 tag): about 125 s of
+# backoff after the delete. Killed inside it, GAM never makes the try that would put the alias back on someone.
+ALIAS_MOVE_TIMEOUT = 180.0
 UNANSWERED = "GAM returned nothing for this mailbox, so it may not have been read."
 
 
@@ -282,8 +285,9 @@ def drive_acl_done(drive_id: str) -> Callable[[str], str]:
 
 def builder_done(argv: Sequence[str]) -> Optional[Callable[[str], str]]:
     """A Builder write (roadmap 5.1) GAM exited 0 for, and whether it says it did it: its line names what it changed
-    (entityActionPerformed). `create admin` exits 0 with no line at all when Google answers internalError, and the role
-    may or may not have been given. None for a command with no such check."""
+    (entityActionPerformed). `create admin` passed over Google's internalError at exit 0 with no line through GAM 7.56.04;
+    from 7.57.04 it reports it (Create Failed, exit 50), so its check here is a defence only. None for a command with no
+    such check."""
     words = [str(w).lower() for w in argv]
     if words[:2] == ["create", "admin"]:
         said, again = "Admin Role Assignment: ", "List their roles (`print admins user`) to see whether it was given."
@@ -487,8 +491,9 @@ class GAMConnector(Connector):
         """Move ``alias`` from ``email`` to ``to``: GAM deletes it, then adds it there. A failure may have come after the
         delete, so its remediation says the alias may be on nobody, whatever GAM's own words were."""
         argv = GAMCommands.move_alias(alias, to)
-        # `update alias` deletes it from whoever holds it now, so it is read as theirs right before; a read that fails
-        # refuses too (the steps before this one in a run take time, and the alias may have moved meanwhile).
+        # `update alias` deletes it from whoever holds it now, a user or (since GAM 7.57.04) a group, so it is read as theirs
+        # right before: this read is all that keeps a group's alias from being moved. A read that fails refuses too (the
+        # steps before this one in a run take time, and the alias may have moved meanwhile).
         try:
             mine = {a.lower() for a in (await self.get_user(email, fields=("primaryEmail", "aliases"))).aliases}
         except Exception as exc:  # noqa: BLE001 - unread: never moved, whatever it was
@@ -499,7 +504,8 @@ class GAMConnector(Connector):
             preview = ChangePreview(connector_id=self.id, target=email, summary="Move an alias", risk=RiskLevel.DESTRUCTIVE)
             return ChangeResult(preview=preview, ok=False, detail=why,
                                 remediation=f"{why}, so it wasn't moved: moving it would take it from whoever has it now.")
-        result = await self._run_write("move_alias", email, argv, RiskLevel.DESTRUCTIVE, about={"alias": alias, "to": to})
+        result = await self._run_write("move_alias", email, argv, RiskLevel.DESTRUCTIVE, about={"alias": alias, "to": to},
+                                       timeout=ALIAS_MOVE_TIMEOUT)
         if result.ok:
             return result
         return replace(result, remediation=f"{alias} may now be on nobody: GAM removes it from {email} before adding it to {to}. "

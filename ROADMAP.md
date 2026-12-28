@@ -72,9 +72,9 @@ Everything below is planned for both apps.
 
 ## Later
 
-- **Grow the buildable command set — specifically the writes.** Of 1,087 catalog entries, 550 can
-  run today: 35 hand-curated commands (the only ones that can *change* anything) plus 515
-  grammar-derived commands auto-promoted because they are confidently read-only. The other 537 —
+- **Grow the buildable command set — specifically the writes.** Of 1,087 catalog entries, 551 can
+  run today: 35 hand-curated commands (the only ones that can *change* anything) plus 516
+  grammar-derived commands auto-promoted because they are confidently read-only. The other 536 —
   every write, and anything whose risk could not be inferred with confidence — are inert, syntax
   display only. That asymmetry is the safety boundary: a command can become runnable automatically
   only if it cannot mutate, so adding write coverage stays a deliberate, reviewed act of curation.
@@ -104,7 +104,7 @@ discover later.
   Linux in CI. Nobody has asked for it. (Windows has an experimental, unsigned build since 2026-12-12:
   CI builds and tests it, and it needs someone to maintain it on real Windows.)
 - **A free-text `gam …` box.** The tempting escape hatch, and the trade-off is narrower than it
-  sounds. *Reads are already open*: 515 grammar-derived read commands run today with no curation at
+  sounds. *Reads are already open*: 516 grammar-derived read commands run today with no curation at
   all (the handful whose output is a secret or a file — backup codes, browser tokens, and every
   `get` download: Drive files and Docs, Keep attachments, ChromeOS device files, photos — are
   audited when run; SECURITY.md lists them). The line is drawn at **writes** — every command that can change something is hand-modeled, so

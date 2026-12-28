@@ -232,6 +232,56 @@ def test_an_alias_gone_from_them_by_the_step_is_never_moved(client, gam_calls): 
     assert gam_writes(gam_calls()) == []
 
 
+def test_a_group_s_alias_never_reaches_the_move(client, gam_calls):  # noqa: F811
+    # From GAM 7.57.04 `update alias … user` takes a group's alias from the group: the read of the leaver's own aliases
+    # is all that stops it.
+    conn = client.app.state.gamgui.connector
+    result = client.portal.call(conn.move_alias, ALICE, "team-grpalias@example.com", "bob@example.com")
+    assert not result.ok and f"isn't {ALICE}'s alias any more" in result.remediation
+    assert gam_writes(gam_calls()) == []
+
+
+def _holding(monkeypatch, conn, alias):
+    real = conn.get_user
+
+    async def holds_it(email, fields=None):
+        user = await real(email, fields)
+        user.aliases = [alias]
+        return user
+    monkeypatch.setattr(conn, "get_user", holds_it)
+
+
+def test_a_duplicate_gam_gives_up_on_says_the_alias_may_be_on_nobody(client, monkeypatch):  # noqa: F811
+    conn = client.app.state.gamgui.connector
+    _holding(monkeypatch, conn, "x.dupfail@example.com")
+    result = client.portal.call(conn.move_alias, ALICE, "x.dupfail@example.com", "bob@example.com")
+    assert not result.ok and result.remediation.startswith("x.dupfail@example.com may now be on nobody")
+    assert "Update Failed: Duplicate" in result.detail
+
+
+def test_a_duplicate_that_clears_on_a_retry_is_moved(client, monkeypatch):  # noqa: F811
+    conn = client.app.state.gamgui.connector
+    _holding(monkeypatch, conn, "x.dupretry@example.com")
+    assert client.portal.call(conn.move_alias, ALICE, "x.dupretry@example.com", "bob@example.com").ok
+
+
+def test_the_move_outlasts_gam_s_duplicate_retries(client, monkeypatch):  # noqa: F811
+    # About 125 s of backoff after the delete (7 tries): a kill inside it leaves the alias on nobody, with the try that would
+    # have kept it never made. The mock doesn't sleep, so the timeout given is what's held.
+    from gamgui.core.connectors.gam_connector import ALIAS_MOVE_TIMEOUT
+    conn = client.app.state.gamgui.connector
+    _holding(monkeypatch, conn, "a.anders@example.com")
+    real, seen = conn.runner.run_authenticated, []
+
+    async def watched(domain, argv, *args, **kwargs):
+        seen.append((list(argv), kwargs.get("timeout")))
+        return await real(domain, argv, *args, **kwargs)
+    monkeypatch.setattr(conn.runner, "run_authenticated", watched)
+    assert client.portal.call(conn.move_alias, ALICE, "a.anders@example.com", "bob@example.com").ok
+    assert ALIAS_MOVE_TIMEOUT >= 150 and (GAMCommands.move_alias("a.anders@example.com", "bob@example.com"),
+                                          ALIAS_MOVE_TIMEOUT) in seen
+
+
 def test_the_preview_holds_the_picked_steps_and_writes_nothing(client, gam_calls):  # noqa: F811
     r, token = _preview(client, group="staff@example.com", role="9170001", state="suspend")
     page = _text(r.text)

@@ -508,6 +508,17 @@ async def test_mock_refuses_a_new_account_when_no_license_is_left(runner, domain
     assert "Create Failed: Domain user limit reached. Contact Support." in ei.value.stderr
 
 
+async def test_a_csv_row_the_reader_refuses_runs_no_row(runner, domain, gam_state):
+    # doCSV reads every row before it runs one; 7.57.04's CSVRowReader makes a row the csv module refuses (a cell past its
+    # 131072-character field limit) FILE_ERROR_RC 6, so the row before it never ran either.
+    stdin = "User,signature\nalice@example.com,first\nbob@example.com," + "x" * 131073 + "\n"
+    res = await runner.run_any_exit(domain, C.set_signatures_csv(), stdin=stdin)
+    assert res.returncode == 6 and "ERROR: field larger than field limit (131072)" in res.stderr
+    assert not (gam_state / "signatures" / "alice@example.com").exists()
+    await runner.run_authenticated(domain, C.set_signatures_csv(), serialize=True, stdin="User,signature\nalice@example.com,first\n")
+    assert (gam_state / "signatures" / "alice@example.com").exists()   # where a run keeps it
+
+
 @pytest.mark.hand_built_argv   # the bare `csv -` form on purpose: GAM accepts it with its default reader
 async def test_without_noescapechar_gam_s_reader_eats_a_backslash(runner, domain, gam_state):
     # GAM's csv reader escapes with a backslash unless told noescapechar: the mock reads as GAM does, so leaving the option

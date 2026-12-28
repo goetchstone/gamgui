@@ -164,11 +164,18 @@ async def test_a_group_deleted_is_gone_and_a_second_grant_is_a_duplicate(connect
     assert given.ok and not twice.ok and "Duplicate" in twice.detail
 
 
-async def test_a_grant_gam_passed_over_without_a_word_is_never_done(connector, gam_state):
-    # Google's internalError: GAM passes over it and exits 0, and the role may or may not have been given.
+async def test_a_grant_google_failed_inside_is_never_done(connector, gam_state):
+    # Google's internalError: GAM retries it, then (from 7.57.04; through 7.56.04 it passed over it at exit 0) reports it,
+    # Create Failed, exit 50. Its own line is what's shown, not a retry's, and the mock keeps nothing as given: the same grant
+    # again isn't a Duplicate. Live, its ~5 min of retries outlast the 120 s write timeout, a timeout (unknown) instead.
     (gam_state / "admin_internal_error").touch()
-    [result] = await connector.apply([_change(C.create_admin("bob@example.com", "_HELP_DESK_ADMIN_ROLE"), "build.create_admin")])
-    assert not result.ok and "may not have happened" in result.detail
+    grant = C.create_admin("bob@example.com", "_HELP_DESK_ADMIN_ROLE")
+    [result] = await connector.apply([_change(grant, "build.create_admin")])
+    assert not result.ok and "Create Failed: Internal error encountered." in result.detail
+    assert "Temporary error" not in result.detail
+    (gam_state / "admin_internal_error").unlink()
+    [again] = await connector.apply([_change(grant, "build.create_admin")])
+    assert again.ok
 
 
 async def test_a_drive_create_the_policy_refuses_says_so(connector, gam_state):
