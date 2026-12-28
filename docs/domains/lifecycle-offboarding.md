@@ -28,8 +28,10 @@ pick the read no longer has. Steps are `OffboardStep`s run by `run_offboard` wit
 the rest. Order: groups, roles (`delete admin <id>`), org unit, suspend or archive (`archived on`), licenses, aliases
 (`update alias <a> user <manager>`). Archive and a license removal aren't planned together: Google swaps the license for an
 Archived User one (Admin Help, "Archive former employee accounts"). `update alias` deletes the alias from **whoever holds it
-now**, then adds it, so Run reads the leaver again and refuses an alias no longer theirs; an add that fails after the delete
-leaves it on nobody (exit 50), and the step says so. Run also reads the transfer again, and refuses while an offboarding or
+now**, a user or (since GAM 7.57.04) a group, then adds it, so Run reads the leaver again and refuses an alias no longer
+theirs: that read is all that keeps a group's alias from moving. An add that fails after the delete leaves it on nobody
+(exit 50, or 57 for a Duplicate GAM retried for about two minutes; the write's timeout, `ALIAS_MOVE_TIMEOUT`, outlasts the
+retries), and the step says so. Run also reads the transfer again, and refuses while an offboarding or
 another Close Out of them runs (and an offboarding refuses while their Close Out runs). The admin GamGUI signs in as is refused
 by Google account ID (`cut_off_refusal`, at the check and again at Run), so a renamed admin or one the token doesn't name
 can't be archived or lose its role here; `archived on` is a cut-off shape too. `incomplete_transfers_for` takes output
